@@ -178,6 +178,7 @@ async def download_worker(bot: Bot, database: Database) -> None:
             database.mark_completed(int(job["id"]), str(audiobook_path))
             database.save_download_url(
                 download_url=str(job["url"]),
+                slug=str(job["slug"]) if job["slug"] else None,
                 file_path=str(audiobook_path),
                 public_url=download_url,
                 retention_seconds=settings.file_retention_seconds,

@@ -20,6 +20,9 @@ from bot.utils.yandex_url import (
     add_parameter_to_url,
     canonicalize_yandex_url,
     extract_url_parameters,
+    check_audio_url,
+    build_yandex_audio_candidates,
+    extract_yandex_slug,
 )
 from bot.admin.stats import (
     build_admin_stats_text,
@@ -56,7 +59,15 @@ def extract_yandex_books_url(text: str) -> str | None:
         url = match.rstrip(".,!?;:)]")
         parsed = urlparse(url)
         hostname = (parsed.hostname or "").lower()
-        if hostname == "books.yandex.ru" or hostname.endswith(".books.yandex.ru"):
+        path = parsed.path.rstrip("/")
+        if (
+            hostname == "books.yandex.ru"
+            or hostname.endswith(".books.yandex.ru")
+        ) and (
+            path.startswith("/audiobooks/")
+            or path.startswith("/audio/")
+            or path.startswith("/books/")
+        ):
             return url
     return None
 
@@ -165,11 +176,48 @@ async def handle_text(message: Message) -> None:
 
     user_id = message.from_user.id
     canonical_url = canonicalize_yandex_url(url)
+    original_url = canonical_url
+    available_url: str | None = None
+    for candidate in build_yandex_audio_candidates(canonical_url):
+        logger.info(
+            "[audio-check] checking user_id={} url={}",
+            user_id,
+            candidate,
+        )
+        if await check_audio_url(candidate):
+            available_url = candidate
+            logger.info(
+                "[audio-check] available user_id={} url={}",
+                user_id,
+                candidate,
+            )
+            break
+
+    if available_url is None:
+        logger.warning(
+            "[audio-check] unavailable in /audio and /audiobooks user_id={} url={}",
+            user_id,
+            original_url,
+        )
+        database.create_unavailable_job(
+            user_id=user_id,
+            url=original_url,
+            parameter_url=url,
+            slug=extract_yandex_slug(original_url),
+        )
+        await message.answer(tr_user(user_id, "no_audio_available"))
+        return
+
+    canonical_url = available_url
+    slug = extract_yandex_slug(canonical_url)
     parameters = extract_url_parameters(url)
     if parameters:
         database.save_download_parameters(parameters)
 
-    active_download = database.get_active_download(canonical_url)
+    active_download = database.get_active_download(
+        canonical_url,
+        slug=slug,
+    )
     if active_download is not None:
         language = database.get_user_language(user_id) or "en"
         remaining_seconds = max(
@@ -238,6 +286,7 @@ async def handle_text(message: Message) -> None:
         canonical_url,
         time.time(),
         parameter_url=downloader_url,
+        slug=slug,
     )
     logger.info(
         "[parameter-policy] job_id={} canonical_url={} downloader_url={} target_percent={}",

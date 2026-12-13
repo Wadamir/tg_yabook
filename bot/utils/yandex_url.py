@@ -1,10 +1,60 @@
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+import aiohttp
+
 
 def canonicalize_yandex_url(url: str) -> str:
     parts = urlsplit(url)
     path = parts.path.rstrip("/") or "/"
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, "", ""))
+
+
+def extract_yandex_slug(url: str) -> str | None:
+    path = urlsplit(url).path.rstrip("/")
+    for prefix in ("/books/", "/audiobooks/", "/audio/"):
+        if path.startswith(prefix):
+            slug = path[len(prefix):].strip("/")
+            if slug:
+                return slug
+    return None
+
+
+def convert_books_url_to_audio(url: str) -> str:
+    parts = urlsplit(url)
+    path = parts.path.rstrip("/")
+    marker = "/books/"
+    if marker in path:
+        path = path.replace(marker, "/audio/", 1)
+    elif path.startswith("/audiobooks/"):
+        path = path.replace("/audiobooks/", "/audio/", 1)
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, "", ""))
+
+
+def build_yandex_audio_candidates(url: str) -> list[str]:
+    parts = urlsplit(canonicalize_yandex_url(url))
+    path = parts.path.rstrip("/")
+
+    for prefix in ("/books/", "/audiobooks/", "/audio/"):
+        if path.startswith(prefix):
+            slug = path[len(prefix):]
+            if slug:
+                return [
+                    urlunsplit((
+                        parts.scheme,
+                        parts.netloc,
+                        f"/audio/{slug}",
+                        "",
+                        "",
+                    )),
+                    urlunsplit((
+                        parts.scheme,
+                        parts.netloc,
+                        f"/audiobooks/{slug}",
+                        "",
+                        "",
+                    )),
+                ]
+    return [canonicalize_yandex_url(url)]
 
 
 def extract_url_parameters(url: str) -> dict[str, str]:
@@ -23,3 +73,25 @@ def add_parameter_to_url(
     parts = urlsplit(canonical_url)
     query = urlencode([(key, value)])
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+
+
+async def check_audio_url(url: str, timeout_seconds: float = 10) -> bool:
+    timeout = aiohttp.ClientTimeout(total=timeout_seconds)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        try:
+            async with session.get(
+                url,
+                allow_redirects=True,
+                headers={"Range": "bytes=0-0"},
+            ) as response:
+                if response.status in {404, 410}:
+                    return False
+                if response.status < 400:
+                    final_path = urlsplit(str(response.url)).path.rstrip("/")
+                    return (
+                        "/audio/" in final_path
+                        or "/audiobooks/" in final_path
+                    )
+        except aiohttp.ClientError:
+            return False
+    return False

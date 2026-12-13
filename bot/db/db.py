@@ -68,6 +68,7 @@ class Database:
             CREATE TABLE IF NOT EXISTS download_urls (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 download_url TEXT NOT NULL UNIQUE,
+                slug TEXT,
                 file_path TEXT NOT NULL,
                 public_url TEXT NOT NULL,
                 created_at REAL NOT NULL,
@@ -90,6 +91,20 @@ class Database:
         if "parameter_url" not in columns:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN parameter_url TEXT"
+            )
+        if "slug" not in columns:
+            self.connection.execute(
+                "ALTER TABLE download_jobs ADD COLUMN slug TEXT"
+            )
+        download_urls_columns = {
+            row["name"]
+            for row in self.connection.execute(
+                "PRAGMA table_info(download_urls)"
+            ).fetchall()
+        }
+        if "slug" not in download_urls_columns:
+            self.connection.execute(
+                "ALTER TABLE download_urls ADD COLUMN slug TEXT"
             )
         self.connection.commit()
 
@@ -136,18 +151,34 @@ class Database:
             return None
         return str(row["key"]), str(row["value"])
 
-    def get_active_download(self, download_url: str) -> sqlite3.Row | None:
+    def get_active_download(
+        self,
+        download_url: str,
+        slug: str | None = None,
+    ) -> sqlite3.Row | None:
         now = time.time()
-        row = self.connection.execute(
-            """
-            SELECT *
-            FROM download_urls
-            WHERE download_url = ?
-              AND expires_at > ?
-            LIMIT 1
-            """,
-            (download_url, now),
-        ).fetchone()
+        if slug:
+            row = self.connection.execute(
+                """
+                SELECT *
+                FROM download_urls
+                WHERE slug = ?
+                  AND expires_at > ?
+                LIMIT 1
+                """,
+                (slug, now),
+            ).fetchone()
+        else:
+            row = self.connection.execute(
+                """
+                SELECT *
+                FROM download_urls
+                WHERE download_url = ?
+                  AND expires_at > ?
+                LIMIT 1
+                """,
+                (download_url, now),
+            ).fetchone()
         if row is None:
             return None
         file_path = Path(str(row["file_path"]))
@@ -163,6 +194,7 @@ class Database:
     def save_download_url(
         self,
         download_url: str,
+        slug: str | None,
         file_path: str,
         public_url: str,
         retention_seconds: int,
@@ -172,11 +204,12 @@ class Database:
         self.connection.execute(
             """
             INSERT INTO download_urls (
-                download_url, file_path, public_url,
+                download_url, slug, file_path, public_url,
                 created_at, expires_at, last_user_id
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(download_url) DO UPDATE SET
+                slug = excluded.slug,
                 file_path = excluded.file_path,
                 public_url = excluded.public_url,
                 created_at = excluded.created_at,
@@ -185,6 +218,7 @@ class Database:
             """,
             (
                 download_url,
+                slug,
                 file_path,
                 public_url,
                 now,
@@ -214,20 +248,64 @@ class Database:
         url: str,
         available_at: float,
         parameter_url: str | None = None,
+        slug: str | None = None,
     ) -> int:
         cursor = self.connection.execute(
             """
             INSERT INTO download_jobs (
-                user_id, url, parameter_url, status, created_at, available_at
+                user_id, url, parameter_url, slug, status, created_at, available_at
             )
-            VALUES (?, ?, ?, 'queued', ?, ?)
+            VALUES (?, ?, ?, ?, 'queued', ?, ?)
             """,
-            (user_id, url, parameter_url or url, time.time(), available_at),
+            (
+                user_id,
+                url,
+                parameter_url or url,
+                slug,
+                time.time(),
+                available_at,
+            ),
         )
         self.connection.commit()
         lastrowid = cursor.lastrowid
         if lastrowid is None:
             raise RuntimeError("Failed to create download job: SQLite did not return an ID")
+        return lastrowid
+
+    def create_unavailable_job(
+        self,
+        user_id: int,
+        url: str,
+        parameter_url: str,
+        slug: str | None = None,
+    ) -> int:
+        cursor = self.connection.execute(
+            """
+            INSERT INTO download_jobs (
+                user_id, url, parameter_url, slug, status,
+                created_at, completed_at, available_at,
+                error
+            )
+            VALUES (?, ?, ?, ?, 'unavailable', ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                url,
+                parameter_url,
+                slug,
+                time.time(),
+                time.time(),
+                time.time(),
+                "No audio available",
+            ),
+        )
+        self.connection.commit()
+        lastrowid = cursor.lastrowid
+        if lastrowid is None:
+            raise RuntimeError(
+                "Failed to create unavailable download job: "
+                "SQLite did not return an ID"
+            )
         return lastrowid
 
     def next_job(self) -> sqlite3.Row | None:

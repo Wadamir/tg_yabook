@@ -65,6 +65,7 @@ TEXTS = {
     ),
 
     "unsupported_platform": "❌ Please send a valid Yandex Books link.",
+    "no_audio_available": "❌ No audiobook is available for this Yandex Books link.",
     "youtube_post_not_video": "❌ This is a YouTube post link, not a video. Please check the link.",
     "already_inflight": "⏳ This audiobook is already being processed. I won't start a duplicate.",
 
