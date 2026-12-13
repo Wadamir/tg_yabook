@@ -331,19 +331,6 @@ async def download_worker(bot: Bot, database: Database) -> None:
         heartbeat_task.cancel()
         await asyncio.gather(heartbeat_task, return_exceptions=True)
 
-        next_job = database.get_next_user_job(int(job["user_id"]))
-        if next_job is not None:
-            interval = random.randint(
-                max(3600, settings.download_interval_min_seconds),
-                max(
-                    max(3600, settings.download_interval_min_seconds),
-                    settings.download_interval_max_seconds,
-                ),
-            )
-            database.set_job_available_at(
-                int(next_job["id"]),
-                time.time() + interval,
-            )
 
 
 async def retention_worker(database: Database) -> None:

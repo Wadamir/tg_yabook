@@ -7,9 +7,18 @@ TEXTS = {
     "start_welcome_new": "Welcome, friend! 👋\nPlease choose your language below 👇",
     "start_welcome_back": "Welcome back, my friend! 👋",
 
-    "queue": "⏳ Task added to queue. Please wait.",
+    "queue": "⏳ Task added to the common queue. Please wait.",
+    "queue_position_eta": (
+        "⏳ <b>Your position in the common queue: {position}</b>\n"
+        "Estimated download start: in <b>{hours} h {minutes} min</b>"
+        "{delay_apology}"
+    ),
+    "queue_delay_apology": (
+        "\n\nWe apologize for the delay, but we have to limit downloads "
+        "because of Yandex requirements."
+    ),
     "access_denied": "🚫 You are not allowed to use this bot.",
-    "queue_full": "🚫 Your download queue for the next 24 hours is full. Please try again later.",
+    "queue_full": "🚫 Your limit for the common download queue for the next 24 hours is reached. Please try again later.",
     "reading_info": "🔍 Reading audiobook information…",
     "downloading_chapters": "⬇️ Downloading audiobook chapters...",
     "merging_audiobook": "🧩 Merging chapters into M4B...",
@@ -183,4 +192,4 @@ QUEUE_FULL = (
     "🚫 Your download queue for the next 24 hours is full. "
     "Please try again later."
 )
-QUEUED = "⏳ Task added to queue. Position: {position}"
+QUEUED = "⏳ Task added to the common queue."

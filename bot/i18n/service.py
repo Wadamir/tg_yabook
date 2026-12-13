@@ -1,6 +1,11 @@
-from bot.i18n import en, ru
+from bot.i18n import ba, en, ru
 
 LANGS = {
+    "ba": {
+        "texts": ba.TEXTS,
+        "label": "Башҡортса",
+        "flag": "🇸🇱",
+    },
     "ru": {
         "texts": ru.TEXTS,
         "label": "Русский",
@@ -21,8 +26,13 @@ def is_supported_lang(language: str) -> bool:
 
 
 def get_text(language: str | None, key: str, **kwargs: object) -> str:
-    selected = language if is_supported_lang(language or "") else DEFAULT_LANG
-    text = LANGS[selected]["texts"].get(key)
+    selected = (
+        language
+        if language is not None and is_supported_lang(language)
+        else DEFAULT_LANG
+    )
+    texts = LANGS[selected]["texts"]
+    text = texts.get(key)
     if text is None:
         text = LANGS[DEFAULT_LANG]["texts"].get(key)
     if text is None:

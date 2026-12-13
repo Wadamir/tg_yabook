@@ -286,11 +286,28 @@ async def handle_text(message: Message) -> None:
     if parameters:
         database.save_download_parameters(parameters)
 
+    recent_jobs = database.count_recent_jobs(user_id, 86400)
+    if recent_jobs >= settings.daily_download_limit:
+        logger.warning(
+            "[queue-limit] user_id={} daily_limit={} recent_jobs={}",
+            user_id,
+            settings.daily_download_limit,
+            recent_jobs,
+        )
+        await message.answer(tr_user(user_id, "queue_full"))
+        return
+
     active_download = database.get_active_download(
         canonical_url,
         slug=slug,
     )
     if active_download is not None:
+        database.create_cached_job(
+            user_id=user_id,
+            url=canonical_url,
+            slug=slug,
+            file_path=str(active_download["file_path"]),
+        )
         language = database.get_user_language(user_id) or "en"
         remaining_seconds = max(
             0,
@@ -324,17 +341,6 @@ async def handle_text(message: Message) -> None:
         )
         return
 
-    recent_jobs = database.count_recent_jobs(user_id, 86400)
-    if recent_jobs >= settings.daily_download_limit:
-        logger.warning(
-            "[queue-limit] user_id={} daily_limit={} recent_jobs={}",
-            user_id,
-            settings.daily_download_limit,
-            recent_jobs,
-        )
-        await message.answer(tr_user(user_id, "queue_full"))
-        return
-
     downloader_url = canonical_url
     if parameters:
         selected_parameter = random.choice(list(parameters.items()))
@@ -353,10 +359,24 @@ async def handle_text(message: Message) -> None:
             selected_parameter[1],
         )
 
+    now = time.time()
+    last_download_started_at = database.get_last_download_started_at(user_id)
+    if last_download_started_at is None:
+        available_at = now
+    else:
+        interval = random.randint(
+            max(3600, settings.download_interval_min_seconds),
+            max(
+                max(3600, settings.download_interval_min_seconds),
+                settings.download_interval_max_seconds,
+            ),
+        )
+        available_at = max(now, last_download_started_at + interval)
+
     job_id = database.create_job(
         user_id,
         canonical_url,
-        time.time(),
+        available_at,
         parameter_url=downloader_url,
         slug=slug,
     )
@@ -367,32 +387,32 @@ async def handle_text(message: Message) -> None:
         downloader_url,
         parameter_target,
     )
-    position_row = database.connection.execute(
-        """
-        SELECT COUNT(*) AS position
-        FROM download_jobs
-        WHERE status = 'queued'
-          AND (
-              created_at < (SELECT created_at FROM download_jobs WHERE id = ?)
-              OR (
-                  created_at = (SELECT created_at FROM download_jobs WHERE id = ?)
-                  AND id <= ?
-              )
-          )
-        """,
-        (job_id, job_id, job_id),
-    ).fetchone()
-    position = int(position_row["position"])
+    position, eta_seconds = database.get_queue_eta(job_id)
+    hours, remainder = divmod(eta_seconds, 3600)
+    minutes = remainder // 60
+    delay_apology = (
+        tr_user(user_id, "queue_delay_apology")
+        if eta_seconds > 3600
+        else ""
+    )
     logger.info(
-        "[queue] job queued job_id={} user_id={} position={} url={}",
+        "[queue] job queued job_id={} user_id={} position={} eta_seconds={} url={}",
         job_id,
         user_id,
         position,
+        eta_seconds,
         url,
     )
     queue_message = await message.answer(
-        tr_user(user_id, "queue")
-        + f"\nPosition: {position}"
+        tr_user(
+            user_id,
+            "queue_position_eta",
+            position=position,
+            hours=hours,
+            minutes=minutes,
+            delay_apology=delay_apology,
+        ),
+        parse_mode="HTML",
     )
     if database is not None:
         database.set_progress_message_id(job_id, queue_message.message_id)

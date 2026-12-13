@@ -272,6 +272,59 @@ class Database:
             raise RuntimeError("Failed to create download job: SQLite did not return an ID")
         return lastrowid
 
+    def create_cached_job(
+        self,
+        user_id: int,
+        url: str,
+        slug: str | None,
+        file_path: str,
+    ) -> int:
+        now = time.time()
+        cursor = self.connection.execute(
+            """
+            INSERT INTO download_jobs (
+                user_id, url, parameter_url, slug, status,
+                file_path, created_at, started_at, completed_at, available_at
+            )
+            VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                url,
+                url,
+                slug,
+                file_path,
+                now,
+                now,
+                now,
+                now,
+            ),
+        )
+        self.connection.commit()
+        lastrowid = cursor.lastrowid
+        if lastrowid is None:
+            raise RuntimeError(
+                "Failed to create cached download job: SQLite did not return an ID"
+            )
+        return lastrowid
+
+    def get_last_download_started_at(self, user_id: int) -> float | None:
+        row = self.connection.execute(
+            """
+            SELECT started_at
+            FROM download_jobs
+            WHERE user_id = ?
+              AND started_at IS NOT NULL
+            ORDER BY started_at DESC
+            LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        started_at = row["started_at"]
+        return float(started_at) if started_at is not None else None
+
     def create_unavailable_job(
         self,
         user_id: int,
@@ -446,6 +499,63 @@ class Database:
             (available_at, job_id),
         )
         self.connection.commit()
+
+    def get_queue_eta(self, job_id: int) -> tuple[int, int]:
+        job = self.connection.execute(
+            """
+            SELECT id, user_id, available_at, created_at
+            FROM download_jobs
+            WHERE id = ?
+            """,
+            (job_id,),
+        ).fetchone()
+        if job is None:
+            return 0, 0
+
+        position_row = self.connection.execute(
+            """
+            SELECT COUNT(*) AS position
+            FROM download_jobs
+            WHERE status = 'queued'
+              AND (
+                  created_at < ?
+                  OR (created_at = ? AND id <= ?)
+              )
+            """,
+            (job["created_at"], job["created_at"], job_id),
+        ).fetchone()
+        position = int(position_row["position"]) if position_row else 1
+
+        average_row = self.connection.execute(
+            """
+            SELECT AVG(completed_at - started_at) AS average_seconds
+            FROM download_jobs
+            WHERE status = 'completed'
+              AND started_at IS NOT NULL
+              AND completed_at IS NOT NULL
+              AND completed_at >= ?
+            """,
+            (time.time() - 86400,),
+        ).fetchone()
+        average_seconds = float(
+            average_row["average_seconds"]
+            if average_row and average_row["average_seconds"] is not None
+            else 900
+        )
+
+        base_seconds = max(
+            0,
+            float(job["available_at"]) - time.time(),
+        )
+        ahead_count = max(0, position - 1)
+        estimated_seconds = int(base_seconds + ahead_count * average_seconds)
+        estimated_seconds = max(60, estimated_seconds)
+        hours, remainder = divmod(estimated_seconds, 3600)
+        minutes = max(0, (remainder + 59) // 60)
+        if minutes == 60:
+            hours += 1
+            minutes = 0
+        return position, int(hours * 3600 + minutes * 60)
 
     def files_to_expire(self, retention_seconds: int) -> list[sqlite3.Row]:
         cutoff = time.time() - retention_seconds
