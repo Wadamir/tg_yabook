@@ -9,3 +9,12 @@ services:
       - /opt/yabook:/opt/yabook
       - ./storage:/app/storage
     restart: unless-stopped
+
+  files:
+    image: nginx:alpine
+    container_name: telegram-bot-files
+    volumes:
+      - /opt/yabook/MyBooks:/usr/share/nginx/html:ro
+    ports:
+      - "8080:80"
+    restart: unless-stopped

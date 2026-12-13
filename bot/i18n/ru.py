@@ -56,6 +56,10 @@ TEXTS = {
     ),
 
     "job_completed": "✅ Ваша задача успешно выполнена.",
+    "download_link_ready": (
+        "✅ Аудиокнига готова:\n{url}\n\n"
+        "🔗 Ссылка для скачивания будет доступна в течение {retention}."
+    ),
 
     "unsupported_platform": "❌ Отправьте корректную ссылку Yandex Books.",
     "youtube_post_not_video": "❌ Это ссылка на публикацию YouTube, а не на видео.",

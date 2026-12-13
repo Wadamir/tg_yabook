@@ -56,6 +56,10 @@ TEXTS = {
     ),
 
     "job_completed": "✅ Your job has been completed successfully.",
+    "download_link_ready": (
+        "✅ Your audiobook is ready:\n{url}\n\n"
+        "🔗 The download link will be available for {retention}."
+    ),
 
     "unsupported_platform": "❌ Please send a valid Yandex Books link.",
     "youtube_post_not_video": "❌ This is a YouTube post link, not a video. Please check the link.",

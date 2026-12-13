@@ -10,3 +10,12 @@ services:
       - /opt/yabook:/opt/yabook
       - ./storage:/app/storage
     command: python -m bot.main
+
+  files:
+    image: nginx:alpine
+    container_name: telegram-bot-files-dev
+    volumes:
+      - /opt/yabook/MyBooks:/usr/share/nginx/html:ro
+    ports:
+      - "8080:80"
+    restart: unless-stopped

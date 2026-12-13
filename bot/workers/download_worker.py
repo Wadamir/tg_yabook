@@ -2,17 +2,40 @@ import asyncio
 import random
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramEntityTooLarge
-from aiogram.types import FSInputFile
 from loguru import logger
 
 from bot.config.settings import settings
 from bot.db.db import Database
-from bot.i18n.en import DOWNLOAD_FAILED
 from bot.i18n.helpers import tr_user
 from bot.services.downloader import YabookDownloaderService
+
+
+def build_download_url(audiobook_path: Path) -> str:
+    books_dir = (Path(settings.yabook_dir) / "MyBooks").resolve()
+    try:
+        relative_path = audiobook_path.resolve().relative_to(books_dir)
+    except ValueError:
+        relative_path = Path(audiobook_path.name)
+    encoded_path = quote(relative_path.as_posix(), safe="/")
+    return f"{settings.public_files_base_url.rstrip('/')}/{encoded_path}"
+
+
+def format_retention(language: str) -> str:
+    hours = settings.file_retention_seconds / 3600
+    if language == "ru":
+        if hours == 24:
+            return "24 часа"
+        if hours == 1:
+            return "1 час"
+        return f"{hours:g} часов"
+    if hours == 24:
+        return "24 hours"
+    if hours == 1:
+        return "1 hour"
+    return f"{hours:g} hours"
 
 
 async def download_worker(bot: Bot, database: Database) -> None:
@@ -45,7 +68,6 @@ async def download_worker(bot: Bot, database: Database) -> None:
             )
             audiobook_path = Path(audiobook_path)
             file_size = audiobook_path.stat().st_size
-            limit_bytes = settings.telegram_document_limit_mb * 1024 * 1024
             logger.info(
                 "[worker] download completed job_id={} user_id={} file={} size_bytes={} size_mb={:.1f}",
                 job["id"],
@@ -55,40 +77,29 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 file_size / 1024 / 1024,
             )
 
-            if file_size > limit_bytes:
-                logger.warning(
-                    "[worker] Telegram delivery skipped: file too large job_id={} size_bytes={} limit_bytes={}",
-                    job["id"],
-                    file_size,
-                    limit_bytes,
-                )
-                database.mark_delivery_failed(
-                    int(job["id"]),
-                    "Telegram Bot API document limit exceeded",
-                    str(audiobook_path),
-                )
-                await bot.send_message(
-                    chat_id=int(job["user_id"]),
-                    text=tr_user(
-                        int(job["user_id"]),
-                        "large_file",
-                    ),
-                )
-            else:
-                await bot.send_document(
-                    chat_id=int(job["user_id"]),
-                    document=FSInputFile(
-                        audiobook_path,
-                        filename=audiobook_path.name,
-                    ),
-                )
-                database.mark_completed(int(job["id"]), str(audiobook_path))
-                logger.info(
-                    "[worker] delivery completed job_id={} user_id={} file={}",
-                    job["id"],
-                    job["user_id"],
-                    audiobook_path,
-                )
+            download_url = build_download_url(audiobook_path)
+            language = database.get_user_language(int(job["user_id"])) or "en"
+            retention_text = format_retention(language)
+
+            database.mark_completed(int(job["id"]), str(audiobook_path))
+            await bot.send_message(
+                chat_id=int(job["user_id"]),
+                text=tr_user(
+                    int(job["user_id"]),
+                    "download_link_ready",
+                    url=download_url,
+                    retention=retention_text,
+                ),
+                disable_web_page_preview=True,
+            )
+            logger.info(
+                "[worker] download link delivered job_id={} user_id={} file={} url={} retention_seconds={}",
+                job["id"],
+                job["user_id"],
+                audiobook_path,
+                download_url,
+                settings.file_retention_seconds,
+            )
         except Exception as exc:
             logger.exception(
                 "[worker] job failed job_id={} user_id={} error={}",
@@ -105,13 +116,9 @@ async def download_worker(bot: Bot, database: Database) -> None:
             else:
                 database.mark_failed(int(job["id"]), str(exc))
             try:
-                if isinstance(exc, TelegramEntityTooLarge):
-                    text = tr_user(int(job["user_id"]), "large_file")
-                else:
-                    text = DOWNLOAD_FAILED
                 await bot.send_message(
                     chat_id=int(job["user_id"]),
-                    text=text,
+                    text=tr_user(int(job["user_id"]), "failed_download"),
                 )
             except Exception:
                 logger.exception("Could not notify user {}", job["user_id"])
