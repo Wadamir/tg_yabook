@@ -1,0 +1,42 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local data and generated files
+/storage/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.m4b
+
+# IDE and editor settings
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+
+# Build and distribution artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
