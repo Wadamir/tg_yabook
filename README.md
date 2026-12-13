@@ -4,21 +4,22 @@
 
 A Python 3.11 Telegram bot for downloading Yandex Books through a remote Docker host.
 
-The project uses Aiogram 3, Pydantic Settings, and Paramiko.
+The project uses Aiogram 3, Pydantic Settings, and Docker SDK.
 
 ## Current Status
 
-> The implementation is in an early stage. The module structure is prepared, but the bot entry point and the main handlers do not contain working code yet.
+> The implementation is in an early stage. The bot entry point, `/start` command, and Yandex Books link handler are implemented. The downloader runs locally on the server through Docker.
 
 In particular:
 
-- `bot/main.py` does not start the Telegram bot.
-- `bot/setup.py` does not create the bot or dispatcher.
-- The `bot/handlers` directory does not contain a working handler.
+- `/start` responds with a short usage instruction.
+- Messages containing a `books.yandex.ru` link trigger the downloader.
+- Downloading runs in a background thread and does not block the polling loop.
 - Docker Compose starts only the bot container.
-- The remote HTTP server used to serve downloaded `.m4b` files is not described or created by this project.
+- The downloader runs locally on the host through the Docker socket.
+- There is no SSH connection or exposed HTTP download server.
 
-The downloader in `bot/services/downloader.py` connects to the server over SSH and runs the `yabook_img` image. The image must be built and available on the remote host beforehand.
+The downloader in `bot/services/downloader.py` runs the local `yabook_img` container. The image must be built and available on the server beforehand.
 
 ## Project Structure
 
@@ -54,9 +55,9 @@ The downloader in `bot/services/downloader.py` connects to the server over SSH a
 - Python 3.11
 - Docker and Docker Compose
 - A Telegram bot token from `@BotFather`
-- SSH access to a remote Linux server
-- The `yabook_img` Docker image built on the remote server
-- A shared `/opt/yabook` directory on the remote server
+- A Linux server with Docker Engine
+- The `yabook_img` Docker image built on the server
+- A shared `/opt/yabook` directory on the server
 
 ## Configuration
 
@@ -64,9 +65,9 @@ Create `.env` in the project root:
 
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
-SERVER_IP=192.168.1.50
-WEB_PORT=8080
-SSH_PASSWORD=secure_password
+YABOOK_DIR=/opt/yabook
+YABOOK_IMAGE=yabook_img
+DOWNLOAD_TIMEOUT=3600
 ```
 
 The fields are loaded in `bot/config/settings.py`:
@@ -74,13 +75,19 @@ The fields are loaded in `bot/config/settings.py`:
 | Variable | Required | Purpose |
 |---|---:|---|
 | `BOT_TOKEN` | Yes | Telegram bot token |
-| `SERVER_IP` | Yes | IP address of the remote Linux server |
-| `WEB_PORT` | No; defaults to `8080` | HTTP server port used to serve files |
-| `SSH_PASSWORD` | Yes | Password for the remote `root` SSH user |
+| `YABOOK_DIR` | No; defaults to `/opt/yabook` | Shared directory containing `MyBooks` |
+| `YABOOK_IMAGE` | No; defaults to `yabook_img` | Local downloader Docker image |
+| `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
+| `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Server retention time for downloaded files |
+| `ALLOWED_USER_IDS` | Yes | Comma-separated Telegram user IDs |
+| `DAILY_DOWNLOAD_LIMIT` | No; defaults to `3` | Maximum accepted jobs per user in a rolling 24-hour window |
+| `DOWNLOAD_INTERVAL_MIN_SECONDS` | No; defaults to `3600` | Minimum random interval between user downloads |
+| `DOWNLOAD_INTERVAL_MAX_SECONDS` | No; defaults to `7200` | Maximum random interval between user downloads |
+| `DB_PATH` | No; defaults to `storage/db/bot.sqlite3` | SQLite queue and job database |
 
 Additional variables in `.env.example` are not used by the current `Settings` implementation.
 
-Do not commit `.env` or publish SSH credentials.
+Do not commit `.env` or publish the Telegram bot token.
 
 ## Local Development
 
@@ -91,7 +98,7 @@ pip install -r requirements.txt
 python -m bot.main
 ```
 
-At present, the final command does not start the bot until an entry point is implemented in `bot/main.py`.
+The final command starts polling after the required variables are set in `.env`.
 
 To start the container in development mode:
 
@@ -112,17 +119,14 @@ Stop the containers with:
 docker compose down
 ```
 
-## Remote Server Setup
+## Server Setup
 
-The downloader expects the following structure on the remote host:
+The bot container mounts the Docker socket and `/opt/yabook` from the host:
 
-- `/opt/yabook`, mounted into the downloader container as `/app`
-- The local Docker image `yabook_img`
-- `.m4b` files in `/opt/yabook/MyBooks`
-- An HTTP-accessible public or local URL in this format:
+- `/opt/yabook` is mounted into the bot at `/opt/yabook`
+- `/var/run/docker.sock` is mounted into the bot
+- `/opt/yabook` is mounted into `yabook_img` at `/app`
+- Downloaded `.m4b` files are sent directly to Telegram
+- Docker Compose does not publish an HTTP port or expose SSH credentials
 
-```text
-http://SERVER_IP:WEB_PORT/encoded_file_name.m4b
-```
-
-The HTTP server must serve the contents of `/opt/yabook/MyBooks`. This project does not include HTTP server configuration in Docker Compose and must be set up separately.
+The bot communicates with the Telegram Bot API over the network. The Docker downloader itself runs only on the server.

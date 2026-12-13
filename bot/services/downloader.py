@@ -1,45 +1,66 @@
-import os
-import paramiko
-import urllib.parse
+import time
+from pathlib import Path
+
+import docker
+
 from bot.config.settings import settings
+
 
 class YabookDownloaderService:
     def __init__(self):
-        self.host = settings.server_ip
-        self.username = "root"
-        self.password = settings.ssh_password
-        self.remote_books_dir = "/opt/yabook/MyBooks"
+        self.yabook_dir = Path(settings.yabook_dir)
+        self.books_dir = self.yabook_dir / "MyBooks"
 
-    def download_book(self, url: str) -> str:
-        """Connect to the server over SSH, run the Docker command, and return the file URL."""
-        ssh = paramiko.SSHClient()
-        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        
+    def download_book(self, url: str) -> Path:
+        """Run the local downloader container and return the downloaded M4B path."""
+        self.books_dir.mkdir(parents=True, exist_ok=True)
+        before = {
+            path.resolve(): path.stat().st_mtime_ns
+            for path in self.books_dir.rglob("*.m4b")
+            if path.is_file()
+        }
+
+        client = docker.from_env()
+        container = None
         try:
-            ssh.connect(hostname=self.host, username=self.username, password=self.password)
-            
-            # Run the downloader in the remote /opt/yabook directory.
-            command = f"docker run --rm -v /opt/yabook:/app yabook_img --min_bitrate {url}"
-            
-            stdin, stdout, stderr = ssh.exec_command(command)
-            exit_status = stdout.channel.recv_exit_status()
-            
-            if exit_status != 0:
-                error_msg = stderr.read().decode('utf-8')
-                raise Exception(f"Remote downloader error: {error_msg}")
-            
-            # Find the name of the most recently created M4B file on the server.
-            find_cmd = f"ls -t {self.remote_books_dir}/*.m4b | head -n 1"
-            _, file_stdout, _ = ssh.exec_command(find_cmd)
-            remote_file_path = file_stdout.read().decode('utf-8').strip()
-            
-            if not remote_file_path:
-                raise FileNotFoundError("The downloaded .m4b book file was not found on the server.")
-                
-            filename = os.path.basename(remote_file_path)
-            encoded_filename = urllib.parse.quote(filename)
-            
-            return f"http://{self.host}:{settings.web_port}/{encoded_filename}"
-            
+            container = client.containers.run(
+                settings.yabook_image,
+                command=["--min_bitrate", url],
+                volumes={
+                    str(self.yabook_dir): {
+                        "bind": "/app",
+                        "mode": "rw",
+                    }
+                },
+                detach=True,
+                remove=False,
+            )
+            wait_result = container.wait(timeout=settings.download_timeout)
+            status_code = wait_result.get("StatusCode", 1)
+            if status_code != 0:
+                logs = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace").strip()
+                raise RuntimeError(logs or "The local downloader failed.")
+        except docker.errors.DockerException as exc:
+            raise RuntimeError("Could not start the local downloader.") from exc
         finally:
-            ssh.close()
+            if container is not None:
+                container.remove(force=True)
+            client.close()
+
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            candidates = [
+                path
+                for path in self.books_dir.rglob("*.m4b")
+                if path.is_file()
+            ]
+            changed = [
+                path
+                for path in candidates
+                if before.get(path.resolve()) != path.stat().st_mtime_ns
+            ]
+            if changed:
+                return max(changed, key=lambda path: path.stat().st_mtime_ns)
+            time.sleep(1)
+
+        raise FileNotFoundError("The downloaded .m4b book file was not found.")
