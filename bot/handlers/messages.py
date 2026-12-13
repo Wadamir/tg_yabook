@@ -214,9 +214,12 @@ async def handle_text(message: Message) -> None:
             lines.append(tr_user(user_id, "downloads_empty"))
         else:
             for row in recent:
-                title = escape(str(row["slug"] or row["url"] or "Unknown"))
-                status = str(row["status"])
-                lines.append(f"• <code>{title}</code> — <b>{status}</b>")
+                title = str(row["title"] or row["slug"] or "Unknown")
+                status_key = f"download_status_{str(row['status'])}"
+                status = tr_user(user_id, status_key)
+                lines.append(
+                    f"• <b>{escape(title)}</b> — <b>{escape(status)}</b>"
+                )
 
         lines.extend([
             "",
@@ -226,7 +229,9 @@ async def handle_text(message: Message) -> None:
             lines.append(tr_user(user_id, "downloads_queue_empty"))
         else:
             for index, row in enumerate(queued, start=1):
-                title = escape(str(row["slug"] or row["url"] or "Unknown"))
+                title = str(row["title"] or row["slug"] or "Unknown")
+                status_key = f"download_status_{str(row['status'])}"
+                status = tr_user(user_id, status_key)
                 wait_seconds = max(
                     0,
                     int(float(row["available_at"]) - time.time()),
@@ -234,8 +239,8 @@ async def handle_text(message: Message) -> None:
                 wait_hours, wait_remainder = divmod(wait_seconds, 3600)
                 wait_minutes = wait_remainder // 60
                 lines.append(
-                    f"{index}. <code>{title}</code> — "
-                    f"<b>{str(row['status'])}</b>, "
+                    f"{index}. <b>{escape(title)}</b> — "
+                    f"<b>{escape(status)}</b>, "
                     f"<b>{wait_hours}h {wait_minutes}m</b>"
                 )
 

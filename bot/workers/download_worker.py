@@ -172,6 +172,9 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             retention_text = format_retention(language)
 
             database.mark_completed(int(job["id"]), str(audiobook_path))
+            title = getattr(audiobook_path, "__yabook_title__", None)
+            if title:
+                database.set_job_title(job_id, str(title))
             database.save_download_url(
                 download_url=str(job["url"]),
                 slug=str(job["slug"]) if job["slug"] else None,

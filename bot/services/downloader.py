@@ -47,8 +47,13 @@ class YabookDownloaderService:
 
         payload = asyncio.run(run_download())
         output = str(payload.get("output") or "")
+        title: str | None = None
         for line in output.splitlines():
             line = line.strip()
+            if "Загрузка книги:" in line:
+                title = line.split("Загрузка книги:", 1)[1].strip()
+            elif "Загрузка аудиокниги:" in line:
+                title = line.split("Загрузка аудиокниги:", 1)[1].strip()
             if line and progress_callback is not None:
                 progress_callback(line)
 
@@ -75,4 +80,5 @@ class YabookDownloaderService:
             raise FileNotFoundError(
                 "The downloaded .m4b book file was not found."
             )
+        setattr(file_path, "__yabook_title__", title)
         return file_path

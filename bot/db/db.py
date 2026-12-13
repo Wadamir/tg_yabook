@@ -98,6 +98,10 @@ class Database:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN slug TEXT"
             )
+        if "title" not in columns:
+            self.connection.execute(
+                "ALTER TABLE download_jobs ADD COLUMN title TEXT"
+            )
         download_urls_columns = {
             row["name"]
             for row in self.connection.execute(
@@ -265,6 +269,7 @@ class Database:
         parameter_url: str | None,
         slug: str | None,
         daily_limit: int,
+        title: str | None = None,
         window_seconds: int = 86400,
     ) -> int | None:
         with self._lock:
@@ -284,16 +289,17 @@ class Database:
             cursor = self.connection.execute(
                 """
                 INSERT INTO download_jobs (
-                    user_id, url, parameter_url, slug, status,
+                    user_id, url, parameter_url, slug, title, status,
                     created_at, available_at
                 )
-                VALUES (?, ?, ?, ?, 'queued', ?, ?)
+                VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)
                 """,
                 (
                     user_id,
                     url,
                     parameter_url or url,
                     slug,
+                    title,
                     time.time(),
                     available_at,
                 ),
@@ -330,19 +336,21 @@ class Database:
         available_at: float,
         parameter_url: str | None = None,
         slug: str | None = None,
+        title: str | None = None,
     ) -> int:
         cursor = self.connection.execute(
             """
             INSERT INTO download_jobs (
-                user_id, url, parameter_url, slug, status, created_at, available_at
+                user_id, url, parameter_url, slug, title, status, created_at, available_at
             )
-            VALUES (?, ?, ?, ?, 'queued', ?, ?)
+            VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)
             """,
             (
                 user_id,
                 url,
                 parameter_url or url,
                 slug,
+                title,
                 time.time(),
                 available_at,
             ),
@@ -542,6 +550,17 @@ class Database:
         )
         self.connection.commit()
 
+    def set_job_title(self, job_id: int, title: str) -> None:
+        self.connection.execute(
+            """
+            UPDATE download_jobs
+            SET title = ?
+            WHERE id = ?
+            """,
+            (title[:500], job_id),
+        )
+        self.connection.commit()
+
     def mark_failed(self, job_id: int, error: str) -> None:
         self.connection.execute(
             """
@@ -601,7 +620,7 @@ class Database:
         cutoff = time.time() - 86400
         return self.connection.execute(
             """
-            SELECT id, url, slug, status, file_path,
+            SELECT id, url, slug, title, status, file_path,
                    created_at, started_at, completed_at
             FROM download_jobs
             WHERE user_id = ?
@@ -619,7 +638,7 @@ class Database:
     def get_user_queue(self, user_id: int) -> list[sqlite3.Row]:
         return self.connection.execute(
             """
-            SELECT id, url, slug, status, created_at, available_at
+            SELECT id, url, slug, title, status, created_at, available_at
             FROM download_jobs
             WHERE user_id = ?
               AND status IN ('queued', 'processing')
