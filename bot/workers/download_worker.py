@@ -45,8 +45,9 @@ async def download_worker(bot: Bot, database: Database) -> None:
         if job is None:
             await asyncio.sleep(2)
             continue
+        job_started = time.perf_counter()
         logger.info(
-            "[worker] job received job_id={} user_id={} url={}",
+            "[worker 1] processing job job_id={} user_id={} url={}",
             job["id"],
             job["user_id"],
             job["url"],
@@ -54,6 +55,12 @@ async def download_worker(bot: Bot, database: Database) -> None:
 
         if not database.mark_processing(int(job["id"])):
             continue
+        logger.info(
+            "[worker] received job job_id={} user_id={} url={}",
+            job["id"],
+            job["user_id"],
+            job["url"],
+        )
         logger.info(
             "[worker] download started job_id={} user_id={} url={}",
             job["id"],
@@ -67,6 +74,11 @@ async def download_worker(bot: Bot, database: Database) -> None:
         loop = asyncio.get_running_loop()
         progress_variant = 0
         progress_status = "reading_info"
+        before_files = {
+            path.resolve()
+            for path in (Path(settings.yabook_dir) / "MyBooks").rglob("*.m4b")
+            if path.is_file()
+        }
 
         async def edit_progress(text: str) -> None:
             nonlocal progress_text
@@ -100,7 +112,12 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 )
                 if candidates:
                     latest = max(
-                        (path for path in candidates if path.is_file()),
+                        (
+                            path
+                            for path in candidates
+                            if path.is_file()
+                            and path.resolve() not in before_files
+                        ),
                         key=lambda path: path.stat().st_mtime,
                         default=None,
                     )
@@ -140,7 +157,10 @@ async def download_worker(bot: Bot, database: Database) -> None:
             audiobook_path = Path(audiobook_path)
             file_size = audiobook_path.stat().st_size
             logger.info(
-                "[worker] download completed job_id={} user_id={} file={} size_bytes={} size_mb={:.1f}",
+                "[timing] stage=yabook_download "
+                "duration_ms={:.0f} job_id={} user_id={} "
+                "file={} size_bytes={} size_mb={:.1f} result=success",
+                (time.perf_counter() - job_started) * 1000,
                 job["id"],
                 job["user_id"],
                 audiobook_path,
@@ -160,11 +180,19 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 retention=retention_text,
             )
             if progress_message_id is not None:
+                delivery_started = time.perf_counter()
                 await bot.edit_message_text(
                     chat_id=int(job["user_id"]),
                     message_id=int(progress_message_id),
                     text=final_text,
                     disable_web_page_preview=True,
+                )
+                logger.info(
+                    "[timing] stage=telegram_delivery "
+                    "duration_ms={:.0f} job_id={} user_id={} method=download_link result=success",
+                    (time.perf_counter() - delivery_started) * 1000,
+                    job["id"],
+                    job["user_id"],
                 )
             else:
                 await bot.send_message(
@@ -179,6 +207,18 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 audiobook_path,
                 download_url,
                 settings.file_retention_seconds,
+            )
+            logger.info(
+                "[timing] stage=job_total duration_ms={:.0f} "
+                "job_id={} user_id={} result=success",
+                (time.perf_counter() - job_started) * 1000,
+                job["id"],
+                job["user_id"],
+            )
+            logger.info(
+                "[worker] job success for {} in {:.0f} ms",
+                job["user_id"],
+                (time.perf_counter() - job_started) * 1000,
             )
         except Exception as exc:
             logger.exception(
@@ -210,6 +250,17 @@ async def download_worker(bot: Bot, database: Database) -> None:
                     )
             except Exception:
                 logger.exception("Could not notify user {}", job["user_id"])
+            logger.info(
+                "[timing] stage=job_total duration_ms={:.0f} "
+                "job_id={} user_id={} result=failed",
+                (time.perf_counter() - job_started) * 1000,
+                job["id"],
+                job["user_id"],
+            )
+            logger.info(
+                "[worker] job failed for {}",
+                job["user_id"],
+            )
 
         heartbeat_task.cancel()
         await asyncio.gather(heartbeat_task, return_exceptions=True)

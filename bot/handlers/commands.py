@@ -24,9 +24,8 @@ async def start(message: Message) -> None:
 
     user_id = message.from_user.id
     logger.info(
-        "[telegram-command] /start user_id={} chat_id={} username={}",
+        "[message] received user_id={} kind=start_command username={}",
         user_id,
-        message.chat.id,
         message.from_user.username or "",
     )
     if database is not None:

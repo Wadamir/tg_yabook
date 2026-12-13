@@ -1,4 +1,5 @@
 import time
+import threading
 from pathlib import Path
 
 import docker
@@ -31,10 +32,12 @@ class YabookDownloaderService:
             for path in self.books_dir.rglob("*.m4b")
             if path.is_file()
         }
+        stage_started = time.perf_counter()
 
         client = docker.from_env()
         container = None
         try:
+            container_started = time.perf_counter()
             container = client.containers.run(
                 settings.yabook_image,
                 command=["--min_bitrate", url],
@@ -48,38 +51,63 @@ class YabookDownloaderService:
                 remove=False,
             )
             logger.info(
-                "[downloader-container] started container_id={} url={}",
+                "[downloader] container started container_id={} "
+                "duration_ms={:.0f} url={}",
                 container.short_id,
+                (time.perf_counter() - container_started) * 1000,
                 url,
             )
-            logs = container.attach(
-                stdout=True,
-                stderr=True,
-                stream=True,
-                logs=True,
-            )
-            output_lines: list[str] = []
-            for chunk in logs:
-                if isinstance(chunk, bytes):
-                    text = chunk.decode("utf-8", errors="replace")
-                else:
-                    text = str(chunk)
-                for line in text.splitlines():
-                    line = line.strip()
-                    if not line:
-                        continue
-                    output_lines.append(line)
-                    logger.info("[downloader-output] {}", line)
-                    if progress_callback is not None:
-                        progress_callback(line)
+            def stream_output() -> None:
+                try:
+                    logs = container.attach(
+                        stdout=True,
+                        stderr=True,
+                        stream=True,
+                        logs=True,
+                    )
+                    for chunk in logs:
+                        if isinstance(chunk, bytes):
+                            text = chunk.decode("utf-8", errors="replace")
+                        else:
+                            text = str(chunk)
+                        for line in text.splitlines():
+                            line = line.strip()
+                            if not line:
+                                continue
+                            logger.info("[downloader] output {}", line)
+                            if progress_callback is not None:
+                                progress_callback(line)
+                except Exception as exc:
+                    logger.warning(
+                        "[downloader] log stream stopped container_id={} error={}",
+                        container.short_id,
+                        exc,
+                    )
 
-            wait_result = container.wait(timeout=settings.download_timeout)
+            log_thread = threading.Thread(
+                target=stream_output,
+                name=f"downloader-log-{container.short_id}",
+                daemon=True,
+            )
+            log_thread.start()
+
+            download_started = time.perf_counter()
+            try:
+                wait_result = container.wait(timeout=settings.download_timeout)
+            except Exception as exc:
+                container.stop(timeout=10)
+                raise TimeoutError(
+                    f"The downloader timed out after {settings.download_timeout} seconds."
+                ) from exc
             status_code = wait_result.get("StatusCode", 1)
             logger.info(
-                "[downloader-container] finished container_id={} status={} url={}",
+                "[timing] stage=yabook_download "
+                "duration_ms={:.0f} container_id={} status={} url={} result={}",
+                (time.perf_counter() - download_started) * 1000,
                 container.short_id,
                 status_code,
                 url,
+                "success" if status_code == 0 else "failed",
             )
             if status_code != 0:
                 logs = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace").strip()
@@ -104,7 +132,14 @@ class YabookDownloaderService:
                 if before.get(path.resolve()) != path.stat().st_mtime_ns
             ]
             if changed:
-                return max(changed, key=lambda path: path.stat().st_mtime_ns)
+                result_path = max(changed, key=lambda path: path.stat().st_mtime_ns)
+                logger.info(
+                    "[timing] stage=yabook_file_lookup "
+                    "duration_ms={:.0f} file={} result=success",
+                    (time.perf_counter() - stage_started) * 1000,
+                    result_path,
+                )
+                return result_path
             time.sleep(1)
 
         raise FileNotFoundError("The downloaded .m4b book file was not found.")

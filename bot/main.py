@@ -8,7 +8,10 @@ Initializes the event loop and runs the bot polling.
 import asyncio
 import sys
 import time
+import platform
+from pathlib import Path
 
+from aiogram.exceptions import TelegramNetworkError
 from loguru import logger
 
 from bot.db.db import Database
@@ -19,6 +22,7 @@ from bot.i18n.helpers import configure_i18n
 from bot.setup import setup_bot
 from bot.config.settings import settings
 from bot.workers.download_worker import download_worker, retention_worker
+from bot.utils.startup import StartupCheckError, verify_startup_dependencies
 
 
 async def main() -> None:
@@ -27,47 +31,76 @@ async def main() -> None:
     logger.add(
         sys.stderr,
         level="DEBUG" if settings.app_debug else "INFO",
-        format="{time:YYYY-MM-DD HH:mm:ss.SSS Z} | {level:<8} | {name}:{function}:{line} | {message}",
+        format="{time:YYYY-MM-DD HH:mm:ss,SSS} | {level:<8} | {name} | {message}",
         backtrace=settings.app_debug,
         diagnose=settings.app_debug,
     )
+    logger.info("Application configuration loaded [success]")
     logger.info(
-        "[startup] Starting Yabook bot env={} debug={} db={} yabook_dir={} image={}",
+        "Yabook configuration: env={} debug={} db={} yabook_dir={} image={}",
         settings.app_env,
         settings.app_debug,
         settings.db_path,
         settings.yabook_dir,
         settings.yabook_image,
     )
+    logger.info(
+        "Application runtime: python={} platform={}",
+        platform.python_version(),
+        platform.platform(),
+    )
     bot, dispatcher = setup_bot()
+    logger.info("Bot dispatcher and routers initialized [success]")
     database = Database(settings.db_path)
-    logger.info("[startup] SQLite database initialized: {}", settings.db_path)
+    logger.info("Database initialized at {} [success]", settings.db_path)
     configure_database(database)
     configure_i18n(database)
     configure_commands(database)
     configure_callbacks(database)
 
     try:
+        await verify_startup_dependencies()
+    except StartupCheckError as exc:
+        logger.critical("Yabook startup check failed: {}", exc)
+        await bot.session.close()
+        database.close()
+        raise SystemExit(str(exc)) from exc
+
+    try:
+        telegram_started = time.perf_counter()
         bot_user = await bot.get_me()
         logger.info(
-            "[telegram-startup] getMe OK bot=@{} id={} name={}",
+            "Telegram startup check: direct getMe OK "
+            "(bot=@{}, id={}, name={}, duration_ms={:.0f}) [success]",
             bot_user.username or "unknown",
             bot_user.id,
             bot_user.full_name,
+            (time.perf_counter() - telegram_started) * 1000,
         )
     except Exception as exc:
         logger.exception("[telegram-startup] getMe failed: {}", exc)
 
     download_task = asyncio.create_task(download_worker(bot, database))
     retention_task = asyncio.create_task(retention_worker(database))
+    logger.info("Yabook download worker started [success]")
+    logger.info("Yabook retention worker started [success]")
     logger.info(
         "[startup] Background workers started startup_ms={:.0f}",
         (time.perf_counter() - started_at) * 1000,
     )
-    logger.info("[telegram] Polling started")
+    logger.info("Starting Telegram polling [success]")
 
     try:
-        await dispatcher.start_polling(bot)
+        while True:
+            try:
+                await dispatcher.start_polling(bot)
+                break
+            except TelegramNetworkError as exc:
+                logger.warning(
+                    "Telegram polling network error; retrying in 5 seconds: {}",
+                    exc,
+                )
+                await asyncio.sleep(5)
     finally:
         download_task.cancel()
         retention_task.cancel()

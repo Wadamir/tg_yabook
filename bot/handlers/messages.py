@@ -62,9 +62,8 @@ async def handle_text(message: Message) -> None:
 
     user_id = message.from_user.id
     logger.info(
-        "[telegram-message] user_id={} chat_id={} text_length={}",
+        "[message] received user_id={} kind=telegram_message text_length={}",
         user_id,
-        message.chat.id,
         len(message.text or ""),
     )
     if not is_allowed(user_id):
@@ -145,13 +144,12 @@ async def handle_text(message: Message) -> None:
 
     url = extract_yandex_books_url(message.text or "")
     if url is None:
-        logger.warning("[telegram-link] unsupported text user_id={} chat_id={}", user_id, message.chat.id)
+        logger.warning("[message] received user_id={} kind=unsupported_link", user_id)
         await message.answer(tr_user(user_id, "unsupported_platform"))
         return
     logger.info(
-        "[telegram-link] valid Yandex Books link user_id={} chat_id={} url={}",
+        "[message] received user_id={} kind=download_request url={}",
         user_id,
-        message.chat.id,
         url,
     )
 
