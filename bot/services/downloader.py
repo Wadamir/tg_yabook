@@ -125,6 +125,17 @@ class YabookDownloaderService:
                 "[downloader] output tail=%s",
                 container_output[-2000:].replace("\n", " | "),
             )
+            recognition_error_markers = (
+                "не удалось распознать ссылку",
+                "could not recognize link",
+                "unable to recognize link",
+                "не удалось распознать uuid",
+            )
+            lowered_output = container_output.lower()
+            if any(marker in lowered_output for marker in recognition_error_markers):
+                raise RuntimeError(
+                    "The Yandex URL was not recognized by the downloader."
+                )
         except DockerException as exc:
             raise RuntimeError("Could not start the local downloader.") from exc
         finally:

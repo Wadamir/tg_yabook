@@ -42,14 +42,14 @@ def build_yandex_audio_candidates(url: str) -> list[str]:
                     urlunsplit((
                         parts.scheme,
                         parts.netloc,
-                        f"/audio/{slug}",
+                        f"/audiobooks/{slug}",
                         "",
                         "",
                     )),
                     urlunsplit((
                         parts.scheme,
                         parts.netloc,
-                        f"/audiobooks/{slug}",
+                        f"/audio/{slug}",
                         "",
                         "",
                     )),
