@@ -108,13 +108,6 @@ def build_download_url_candidate(url: str) -> tuple[str, str]:
         "",
         "",
     ))
-    audio_url = urlunsplit((
-        parts.scheme,
-        parts.netloc,
-        f"/audio/{slug}",
-        "",
-        "",
-    ))
     return (
         audiobooks_url,
         source_kind,
@@ -139,7 +132,10 @@ def add_parameter_to_url(
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
-async def check_audio_url(url: str, timeout_seconds: float = 10) -> bool:
+async def check_audio_url(
+    url: str,
+    timeout_seconds: float = 10,
+) -> tuple[bool, int | None, str | None]:
     timeout = aiohttp.ClientTimeout(total=timeout_seconds)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         try:
@@ -148,14 +144,16 @@ async def check_audio_url(url: str, timeout_seconds: float = 10) -> bool:
                 allow_redirects=True,
                 headers={"Range": "bytes=0-0"},
             ) as response:
+                final_url = str(response.url)
                 if response.status in {404, 410}:
-                    return False
+                    return False, response.status, final_url
                 if response.status < 400:
-                    final_path = urlsplit(str(response.url)).path.rstrip("/")
-                    return (
+                    final_path = urlsplit(final_url).path.rstrip("/")
+                    available = (
                         "/audio/" in final_path
                         or "/audiobooks/" in final_path
                     )
+                    return available, response.status, final_url
+                return False, response.status, final_url
         except aiohttp.ClientError:
-            return False
-    return False
+            return False, None, None

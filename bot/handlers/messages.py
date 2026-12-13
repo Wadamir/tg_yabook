@@ -180,7 +180,14 @@ async def handle_text(message: Message) -> None:
     candidate_url, source_kind = build_download_url_candidate(canonical_url)
 
     if source_kind == "audiobooks":
-        audiobooks_available = await check_audio_url(candidate_url)
+        audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
+        logger.info(
+            "[audio-check] /audiobooks result user_id={} url={} status={} final_url={}",
+            user_id,
+            candidate_url,
+            audiobooks_status,
+            audiobooks_final,
+        )
         if not audiobooks_available:
             logger.warning(
                 "[audio-check] unavailable /audiobooks user_id={} url={}",
@@ -197,8 +204,13 @@ async def handle_text(message: Message) -> None:
             return
         available_url = candidate_url
     elif source_kind == "audio":
-        audio_available = await check_audio_url(
+        audio_available, audio_status, audio_final = await check_audio_url(canonical_url)
+        logger.info(
+            "[audio-check] /audio result user_id={} url={} status={} final_url={}",
+            user_id,
             canonical_url,
+            audio_status,
+            audio_final,
         )
         if not audio_available:
             logger.warning(
@@ -215,7 +227,14 @@ async def handle_text(message: Message) -> None:
             await message.answer(tr_user(user_id, "no_audio_available"))
             return
 
-        audiobooks_available = await check_audio_url(candidate_url)
+        audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
+        logger.info(
+            "[audio-check] /audiobooks result user_id={} url={} status={} final_url={}",
+            user_id,
+            candidate_url,
+            audiobooks_status,
+            audiobooks_final,
+        )
         if not audiobooks_available:
             logger.info(
                 "[audio-check] virtual narrator user_id={} audio_url={} audiobooks_url={}",
@@ -233,7 +252,14 @@ async def handle_text(message: Message) -> None:
             return
         available_url = candidate_url
     else:
-        audiobooks_available = await check_audio_url(candidate_url)
+        audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
+        logger.info(
+            "[audio-check] /audiobooks result user_id={} url={} status={} final_url={}",
+            user_id,
+            candidate_url,
+            audiobooks_status,
+            audiobooks_final,
+        )
         if not audiobooks_available:
             logger.warning(
                 "[audio-check] unavailable /books conversion user_id={} url={}",
