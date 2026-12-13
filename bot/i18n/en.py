@@ -37,6 +37,11 @@ TEXTS = {
     "btn_stats": "📊 Stats",
     "btn_users": "👥 Users",
     "btn_downloads": "📥 Downloads",
+    "user_downloads_title": "📥 <b>Your downloads</b>",
+    "downloads_last_24h": "📊 <b>Completed in the last 24 hours</b>",
+    "downloads_queue": "⏳ <b>In the common queue</b>",
+    "downloads_empty": "No downloads yet.",
+    "downloads_queue_empty": "The queue is empty.",
     "admin_mode_enabled": "🛠 Administrator mode enabled.",
     "user_mode_enabled": "👤 User mode enabled.",
     "main_keyboard_ready": "Menu updated.",
@@ -127,6 +132,7 @@ TEXTS = {
         "• Used today: <b>{used} / {limit}</b>\n"
         "• Reset in: <b>{reset_in}</b>"
     ),
+    "plan_info_name": "Standard",
 
     "plan_limit_reached": "\n\n🚫 <b>Daily limit reached</b>",
     "plan_info_upgrade": "\n\n✨ Upgrade your plan to increase limits.",

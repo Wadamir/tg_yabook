@@ -15,12 +15,15 @@ class Settings(BaseSettings):
     bot_admin_id: str = ""
     bot_moderator_ids: str = ""
     app_env: str = "dev"
-    app_debug: bool = True
+    app_debug: bool = False
     http_proxy: str = ""
     https_proxy: str = ""
     public_files_base_url: str = "http://127.0.0.1:8080"
+    downloader_url: str = "http://downloader:8081"
+    file_server_secret: str = "change-me-in-production"
     min_download_parameter_percent: int = 20
     max_download_parameter_percent: int = 40
+    download_parameter_keys: str = "utm_place,utm_source,utm_medium,utm_campaign"
 
     model_config = SettingsConfigDict(
         env_file=".env", 
@@ -30,6 +33,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_download_limits(self):
+        if self.app_env == "prod" and (
+            not self.file_server_secret
+            or self.file_server_secret == "change-me-in-production"
+        ):
+            raise ValueError("file_server_secret must be configured in production")
         if self.app_env not in {"dev", "test", "prod"}:
             raise ValueError("app_env must be one of: dev, test, prod")
         if self.file_retention_seconds < 0:

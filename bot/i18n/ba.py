@@ -37,6 +37,11 @@ TEXTS = {
     "btn_stats": "📊 Статистика",
     "btn_users": "👥 Ҡулланыусылар",
     "btn_downloads": "📥 Күсереп алыуҙар",
+    "user_downloads_title": "📥 <b>Һеҙҙең күсереп алыуҙар</b>",
+    "downloads_last_24h": "📊 <b>Һуңғы 24 сәғәттә тамамланғандар</b>",
+    "downloads_queue": "⏳ <b>Өмөм сиратта</b>",
+    "downloads_empty": "Күсереп алыуҙар әлегә юҡ.",
+    "downloads_queue_empty": "Сират буш.",
     "admin_mode_enabled": "🛠 Администратор режимы ҡушылды.",
     "user_mode_enabled": "👤 Ҡулланыусы режимы ҡушылды.",
     "main_keyboard_ready": "Меню яңыртылды.",
@@ -124,6 +129,7 @@ TEXTS = {
         "• Бөгөн ҡулланылды: <b>{used} / {limit}</b>\n"
         "• Сығарылыу ваҡыты: <b>{reset_in}</b>"
     ),
+    "plan_info_name": "Стандарт",
     "plan_limit_reached": "\n\n🚫 <b>Көндәлек лимит тулды</b>",
     "plan_info_upgrade": "\n\n✨ Лимитты арттырыу өсөн тарифты күтәрегеҙ.",
 

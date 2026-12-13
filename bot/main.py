@@ -9,7 +9,6 @@ import asyncio
 import sys
 import time
 import platform
-from pathlib import Path
 
 from aiogram.exceptions import TelegramNetworkError
 from loguru import logger
@@ -23,6 +22,7 @@ from bot.setup import setup_bot
 from bot.config.settings import settings
 from bot.workers.download_worker import download_worker, retention_worker
 from bot.utils.startup import StartupCheckError, verify_startup_dependencies
+from bot.services.file_server import create_file_server
 
 
 async def main() -> None:
@@ -52,16 +52,26 @@ async def main() -> None:
     bot, dispatcher = setup_bot()
     logger.info("Bot dispatcher and routers initialized [success]")
     database = Database(settings.db_path)
+    reset_processing = database.reset_processing_jobs()
+    if reset_processing:
+        logger.warning(
+            "Reset {} stale processing jobs to queued",
+            reset_processing,
+        )
     logger.info("Database initialized at {} [success]", settings.db_path)
     configure_database(database)
     configure_i18n(database)
     configure_commands(database)
     configure_callbacks(database)
 
+    file_server_runner = await create_file_server()
+    logger.info("Signed file server started on port 8080 [success]")
+
     try:
         await verify_startup_dependencies()
     except StartupCheckError as exc:
         logger.critical("Yabook startup check failed: {}", exc)
+        await file_server_runner.cleanup()
         await bot.session.close()
         database.close()
         raise SystemExit(str(exc)) from exc
@@ -105,6 +115,7 @@ async def main() -> None:
         download_task.cancel()
         retention_task.cancel()
         await asyncio.gather(download_task, retention_task, return_exceptions=True)
+        await file_server_runner.cleanup()
         await bot.session.close()
         database.close()
 

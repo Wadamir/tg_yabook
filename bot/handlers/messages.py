@@ -1,6 +1,7 @@
 import re
 import time
 import random
+from html import escape
 from urllib.parse import urlparse
 
 from aiogram import F, Router
@@ -76,6 +77,8 @@ def extract_yandex_books_url(text: str) -> str | None:
 async def handle_text(message: Message) -> None:
     if message.from_user is None:
         return
+    if message.chat.type != "private":
+        return
 
     user_id = message.from_user.id
     logger.info(
@@ -90,6 +93,8 @@ async def handle_text(message: Message) -> None:
     language_text = tr_user(user_id, "btn_language")
     help_text = tr_user(user_id, "btn_help")
     donate_text = tr_user(user_id, "btn_donate")
+    plan_text = tr_user(user_id, "btn_plan")
+    downloads_text = tr_user(user_id, "btn_downloads")
     admin_mode_text = tr_user(user_id, "btn_admin_mode")
     user_mode_text = tr_user(user_id, "btn_user_mode")
     stats_text = tr_user(user_id, "btn_stats")
@@ -156,6 +161,87 @@ async def handle_text(message: Message) -> None:
         await message.answer(
             tr_user(user_id, "donate_prompt"),
             reply_markup=donate_keyboard(user_id),
+        )
+        return
+
+    if text == plan_text:
+        if database is None:
+            await message.answer(tr_user(user_id, "internal_error"))
+            return
+        used = database.count_recent_jobs(user_id, 86400)
+        limit = settings.daily_download_limit
+        reset_seconds = database.get_recent_limit_reset_seconds(user_id, 86400)
+        reset_hours, reset_remainder = divmod(reset_seconds, 3600)
+        reset_minutes = reset_remainder // 60
+        language = database.get_user_language(user_id) or "en"
+        if language == "ru":
+            reset_text = f"{reset_hours} ч {reset_minutes} мин"
+        elif language == "ba":
+            reset_text = f"{reset_hours} сәғ {reset_minutes} минут"
+        else:
+            reset_text = f"{reset_hours} h {reset_minutes} min"
+        plan_name = tr_user(user_id, "plan_info_name")
+        text_answer = tr_user(
+            user_id,
+            "plan_info",
+            plan_name=plan_name,
+            limit=limit,
+            used=used,
+            reset_in=reset_text,
+        )
+        if used >= limit:
+            text_answer += tr_user(user_id, "plan_limit_reached")
+        await message.answer(
+            text_answer,
+            parse_mode="HTML",
+        )
+        return
+
+    if text == downloads_text:
+        if database is None:
+            await message.answer(tr_user(user_id, "internal_error"))
+            return
+
+        recent = database.get_user_downloads_last_24h(user_id)
+        queued = database.get_user_queue(user_id)
+        lines = [
+            tr_user(user_id, "user_downloads_title"),
+            "",
+            tr_user(user_id, "downloads_last_24h"),
+        ]
+
+        if not recent:
+            lines.append(tr_user(user_id, "downloads_empty"))
+        else:
+            for row in recent:
+                title = escape(str(row["slug"] or row["url"] or "Unknown"))
+                status = str(row["status"])
+                lines.append(f"• <code>{title}</code> — <b>{status}</b>")
+
+        lines.extend([
+            "",
+            tr_user(user_id, "downloads_queue"),
+        ])
+        if not queued:
+            lines.append(tr_user(user_id, "downloads_queue_empty"))
+        else:
+            for index, row in enumerate(queued, start=1):
+                title = escape(str(row["slug"] or row["url"] or "Unknown"))
+                wait_seconds = max(
+                    0,
+                    int(float(row["available_at"]) - time.time()),
+                )
+                wait_hours, wait_remainder = divmod(wait_seconds, 3600)
+                wait_minutes = wait_remainder // 60
+                lines.append(
+                    f"{index}. <code>{title}</code> — "
+                    f"<b>{str(row['status'])}</b>, "
+                    f"<b>{wait_hours}h {wait_minutes}m</b>"
+                )
+
+        await message.answer(
+            "\n".join(lines),
+            parse_mode="HTML",
         )
         return
 
@@ -297,17 +383,32 @@ async def handle_text(message: Message) -> None:
         await message.answer(tr_user(user_id, "queue_full"))
         return
 
+    inflight = (
+        database.find_inflight_job_by_slug(slug)
+        if slug is not None
+        else None
+    )
+    if inflight is not None:
+        await message.answer(
+            tr_user(user_id, "already_inflight"),
+        )
+        return
+
     active_download = database.get_active_download(
         canonical_url,
         slug=slug,
     )
     if active_download is not None:
-        database.create_cached_job(
+        cached_job_id = database.create_cached_job(
             user_id=user_id,
             url=canonical_url,
             slug=slug,
             file_path=str(active_download["file_path"]),
+            daily_limit=settings.daily_download_limit,
         )
+        if cached_job_id is None:
+            await message.answer(tr_user(user_id, "queue_full"))
+            return
         language = database.get_user_language(user_id) or "en"
         remaining_seconds = max(
             0,
@@ -373,13 +474,17 @@ async def handle_text(message: Message) -> None:
         )
         available_at = max(now, last_download_started_at + interval)
 
-    job_id = database.create_job(
+    job_id = database.create_job_if_allowed(
         user_id,
         canonical_url,
         available_at,
         parameter_url=downloader_url,
         slug=slug,
+        daily_limit=settings.daily_download_limit,
     )
+    if job_id is None:
+        await message.answer(tr_user(user_id, "queue_full"))
+        return
     logger.info(
         "[parameter-policy] job_id={} canonical_url={} downloader_url={} target_percent={}",
         job_id,

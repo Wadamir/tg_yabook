@@ -2,6 +2,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import aiohttp
 
+from bot.config.settings import settings
+
 
 def canonicalize_yandex_url(url: str) -> str:
     parts = urlsplit(url)
@@ -116,8 +118,13 @@ def build_download_url_candidate(url: str) -> tuple[str, str]:
 
 def extract_url_parameters(url: str) -> dict[str, str]:
     parameters: dict[str, str] = {}
+    allowed_keys = {
+        key.strip().lower()
+        for key in settings.download_parameter_keys.split(",")
+        if key.strip()
+    }
     for key, value in parse_qsl(urlsplit(url).query, keep_blank_values=True):
-        if key:
+        if key.lower() in allowed_keys:
             parameters[key] = value
     return parameters
 

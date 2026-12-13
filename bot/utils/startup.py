@@ -3,7 +3,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import aiohttp
-import docker
 from loguru import logger
 
 from bot.config.settings import settings
@@ -25,7 +24,7 @@ async def verify_http_files_server() -> None:
     async with aiohttp.ClientSession(timeout=timeout) as session:
         try:
             async with session.get(base_url.rstrip("/") + "/") as response:
-                if response.status not in {200, 403}:
+                if response.status not in {200, 403, 404}:
                     raise StartupCheckError(
                         f"Files server returned HTTP {response.status}"
                     )
@@ -33,6 +32,27 @@ async def verify_http_files_server() -> None:
             raise StartupCheckError(
                 f"Could not reach files server at {base_url}"
             ) from exc
+
+
+async def verify_downloader_service() -> None:
+    timeout = aiohttp.ClientTimeout(total=10)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        try:
+            async with session.get(
+                f"{settings.downloader_url.rstrip('/')}/"
+            ) as response:
+                if response.status not in {200, 404}:
+                    raise StartupCheckError(
+                        f"Downloader service returned HTTP {response.status}"
+                    )
+        except aiohttp.ClientError as exc:
+            raise StartupCheckError(
+                f"Could not reach downloader service at {settings.downloader_url}"
+            ) from exc
+    logger.info(
+        "Yabook startup check: downloader service={} reachable [success]",
+        settings.downloader_url,
+    )
 
 
 def verify_local_dependencies() -> None:
@@ -45,39 +65,17 @@ def verify_local_dependencies() -> None:
             f"MyBooks directory is not accessible: {mybooks_dir}"
         )
     logger.info(
-        "Yabook startup check: MyBooks directory=%s [success]",
+        "Yabook startup check: MyBooks directory={} [success]",
         mybooks_dir,
     )
 
-    try:
-        client = docker.from_env()
-    except docker.errors.DockerException as exc:
-        raise StartupCheckError("Could not connect to Docker socket") from exc
-
-    try:
-        client.ping()
-        logger.info(
-            "Yabook startup check: Docker daemon reachable [success]"
-        )
-        try:
-            image = client.images.get(settings.yabook_image)
-            logger.info(
-                "Yabook startup check: image %s available id=%s [success]",
-                settings.yabook_image,
-                image.short_id,
-            )
-        except docker.errors.ImageNotFound as exc:
-            raise StartupCheckError(
-                f"Docker image {settings.yabook_image} was not found"
-            ) from exc
-    finally:
-        client.close()
 
 
 async def verify_startup_dependencies() -> None:
     await asyncio.to_thread(verify_local_dependencies)
     await verify_http_files_server()
+    await verify_downloader_service()
     logger.info(
-        "Yabook startup check: files server=%s reachable [success]",
+        "Yabook startup check: files server={} reachable [success]",
         settings.public_files_base_url,
     )

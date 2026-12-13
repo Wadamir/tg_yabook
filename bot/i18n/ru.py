@@ -37,6 +37,11 @@ TEXTS = {
     "btn_stats": "📊 Статистика",
     "btn_users": "👥 Пользователи",
     "btn_downloads": "📥 Загрузки",
+    "user_downloads_title": "📥 <b>Ваши загрузки</b>",
+    "downloads_last_24h": "📊 <b>Выполненные за последние 24 часа</b>",
+    "downloads_queue": "⏳ <b>В общей очереди</b>",
+    "downloads_empty": "Загрузок пока нет.",
+    "downloads_queue_empty": "Очередь пуста.",
     "admin_mode_enabled": "🛠 Режим администратора включён.",
     "user_mode_enabled": "👤 Пользовательский режим включён.",
     "main_keyboard_ready": "Меню обновлено.",
@@ -127,6 +132,7 @@ TEXTS = {
         "• Использовано сегодня: <b>{used} / {limit}</b>\n"
         "• Сброс через: <b>{reset_in}</b>"
     ),
+    "plan_info_name": "Стандарт",
 
     "plan_limit_reached": "\n\n🚫 <b>Дневной лимит исчерпан</b>",
     "plan_info_upgrade": "\n\n✨ Повышайте тариф, чтобы увеличить лимиты.",

@@ -5,15 +5,31 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
+from typing import cast
 from loguru import logger
 
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.i18n.service import is_supported_lang
 from bot.keyboards.main import main_keyboard
+from bot.config.settings import settings
 
 router = Router(name="callbacks")
 database: Database | None = None
+
+
+def is_allowed(user_id: int) -> bool:
+    if str(user_id).strip() in {
+        value.strip()
+        for value in settings.bot_admin_id.replace(",", " ").split()
+        if value.strip()
+    }:
+        return True
+    return str(user_id).strip() in {
+        value.strip()
+        for value in settings.allowed_user_ids.replace(",", " ").split()
+        if value.strip()
+    }
 
 
 def configure_callbacks(db: Database) -> None:
@@ -23,6 +39,9 @@ def configure_callbacks(db: Database) -> None:
 
 @router.callback_query(F.data.startswith("lang_"))
 async def set_language(callback: CallbackQuery) -> None:
+    if not is_allowed(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
     logger.info(
         "[telegram-callback] language user_id={} data={}",
         callback.from_user.id,
@@ -37,9 +56,11 @@ async def set_language(callback: CallbackQuery) -> None:
         database.set_user_language(callback.from_user.id, language)
 
     await callback.answer(tr_user(callback.from_user.id, "language_set"))
-    if callback.message:
-        await callback.message.edit_text(tr_user(callback.from_user.id, "language_set"))
-        await callback.message.answer(
+    message = callback.message
+    if message is not None:
+        accessible_message = cast(Message, message)
+        await accessible_message.edit_text(tr_user(callback.from_user.id, "language_set"))
+        await accessible_message.answer(
             tr_user(callback.from_user.id, "after_language_set"),
             reply_markup=main_keyboard(callback.from_user.id),
         )
@@ -55,6 +76,9 @@ INVOICE_OPTIONS = {
 
 @router.callback_query(F.data.startswith("donate_"))
 async def donate(callback: CallbackQuery) -> None:
+    if not is_allowed(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
     logger.info(
         "[telegram-callback] donate user_id={} data={}",
         callback.from_user.id,
@@ -66,7 +90,11 @@ async def donate(callback: CallbackQuery) -> None:
 
     stars = INVOICE_OPTIONS[callback.data]
     await callback.answer()
-    await callback.message.answer_invoice(
+    message = callback.message
+    if message is None:
+        return
+    accessible_message = cast(Message, message)
+    await accessible_message.answer_invoice(
         title=tr_user(callback.from_user.id, "donation_title"),
         description=tr_user(callback.from_user.id, "donation_description"),
         payload=callback.data,
@@ -78,6 +106,9 @@ async def donate(callback: CallbackQuery) -> None:
 
 @router.pre_checkout_query()
 async def pre_checkout(query: PreCheckoutQuery) -> None:
+    if not is_allowed(query.from_user.id):
+        await query.answer(ok=False, error_message="Access denied.")
+        return
     logger.info(
         "[telegram-payment] pre-checkout user_id={} payload={} amount={} currency={}",
         query.from_user.id,

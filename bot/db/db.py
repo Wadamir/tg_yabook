@@ -1,5 +1,6 @@
 import sqlite3
 import time
+import threading
 from pathlib import Path
 
 
@@ -12,6 +13,7 @@ class Database:
             timeout=30,
             check_same_thread=False,
         )
+        self._lock = threading.RLock()
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA journal_mode=WAL")
         self._initialize()
@@ -191,6 +193,19 @@ class Database:
             return None
         return row
 
+    def find_inflight_job_by_slug(self, slug: str) -> sqlite3.Row | None:
+        return self.connection.execute(
+            """
+            SELECT id, user_id, status, created_at
+            FROM download_jobs
+            WHERE slug = ?
+              AND status IN ('queued', 'processing')
+            ORDER BY created_at, id
+            LIMIT 1
+            """,
+            (slug,),
+        ).fetchone()
+
     def save_download_url(
         self,
         download_url: str,
@@ -236,11 +251,77 @@ class Database:
             FROM download_jobs
             WHERE user_id = ?
                 AND created_at >= ?
-                AND status IN ('queued', 'processing', 'completed')
+                AND status != 'expired'
             """,
             (user_id, cutoff),
         ).fetchone()
         return int(row["count"])
+
+    def create_job_if_allowed(
+        self,
+        user_id: int,
+        url: str,
+        available_at: float,
+        parameter_url: str | None,
+        slug: str | None,
+        daily_limit: int,
+        window_seconds: int = 86400,
+    ) -> int | None:
+        with self._lock:
+            cutoff = time.time() - window_seconds
+            row = self.connection.execute(
+                """
+                SELECT COUNT(*) AS count
+                FROM download_jobs
+                WHERE user_id = ?
+                  AND created_at >= ?
+                  AND status != 'expired'
+                """,
+                (user_id, cutoff),
+            ).fetchone()
+            if int(row["count"]) >= daily_limit:
+                return None
+            cursor = self.connection.execute(
+                """
+                INSERT INTO download_jobs (
+                    user_id, url, parameter_url, slug, status,
+                    created_at, available_at
+                )
+                VALUES (?, ?, ?, ?, 'queued', ?, ?)
+                """,
+                (
+                    user_id,
+                    url,
+                    parameter_url or url,
+                    slug,
+                    time.time(),
+                    available_at,
+                ),
+            )
+            self.connection.commit()
+            lastrowid = cursor.lastrowid
+            if lastrowid is None:
+                raise RuntimeError(
+                    "Failed to create download job: SQLite did not return an ID"
+                )
+            return int(lastrowid)
+
+    def get_recent_limit_reset_seconds(self, user_id: int, window_seconds: int) -> int:
+        cutoff = time.time() - window_seconds
+        row = self.connection.execute(
+            """
+            SELECT MIN(created_at) AS first_created_at
+            FROM download_jobs
+            WHERE user_id = ?
+              AND created_at >= ?
+              AND status != 'expired'
+            """,
+            (user_id, cutoff),
+        ).fetchone()
+        if row is None or row["first_created_at"] is None:
+            return 0
+        reset_at = float(row["first_created_at"]) + window_seconds
+        return max(0, int(reset_at - time.time()))
 
     def create_job(
         self,
@@ -278,35 +359,51 @@ class Database:
         url: str,
         slug: str | None,
         file_path: str,
-    ) -> int:
-        now = time.time()
-        cursor = self.connection.execute(
-            """
-            INSERT INTO download_jobs (
-                user_id, url, parameter_url, slug, status,
-                file_path, created_at, started_at, completed_at, available_at
+        daily_limit: int,
+        window_seconds: int = 86400,
+    ) -> int | None:
+        with self._lock:
+            cutoff = time.time() - window_seconds
+            row = self.connection.execute(
+                """
+                SELECT COUNT(*) AS count
+                FROM download_jobs
+                WHERE user_id = ?
+                  AND created_at >= ?
+                  AND status IN ('queued', 'processing', 'completed')
+                """,
+                (user_id, cutoff),
+            ).fetchone()
+            if int(row["count"]) >= daily_limit:
+                return None
+            now = time.time()
+            cursor = self.connection.execute(
+                """
+                INSERT INTO download_jobs (
+                    user_id, url, parameter_url, slug, status,
+                    file_path, created_at, started_at, completed_at, available_at
+                )
+                VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    url,
+                    url,
+                    slug,
+                    file_path,
+                    now,
+                    now,
+                    now,
+                    now,
+                ),
             )
-            VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)
-            """,
-            (
-                user_id,
-                url,
-                url,
-                slug,
-                file_path,
-                now,
-                now,
-                now,
-                now,
-            ),
-        )
-        self.connection.commit()
-        lastrowid = cursor.lastrowid
-        if lastrowid is None:
-            raise RuntimeError(
-                "Failed to create cached download job: SQLite did not return an ID"
-            )
-        return lastrowid
+            self.connection.commit()
+            lastrowid = cursor.lastrowid
+            if lastrowid is None:
+                raise RuntimeError(
+                    "Failed to create cached download job: SQLite did not return an ID"
+                )
+            return int(lastrowid)
 
     def get_last_download_started_at(self, user_id: int) -> float | None:
         row = self.connection.execute(
@@ -408,6 +505,17 @@ class Database:
             (time.time(),),
         ).fetchone()
 
+    def reset_processing_jobs(self) -> int:
+        cursor = self.connection.execute(
+            """
+            UPDATE download_jobs
+            SET status = 'queued', started_at = NULL
+            WHERE status = 'processing'
+            """,
+        )
+        self.connection.commit()
+        return cursor.rowcount
+
     def mark_processing(self, job_id: int) -> bool:
         cursor = self.connection.execute(
             """
@@ -488,6 +596,41 @@ class Database:
             """,
             (user_id,),
         ).fetchone()
+
+    def get_user_downloads_last_24h(self, user_id: int) -> list[sqlite3.Row]:
+        cutoff = time.time() - 86400
+        return self.connection.execute(
+            """
+            SELECT id, url, slug, status, file_path,
+                   created_at, started_at, completed_at
+            FROM download_jobs
+            WHERE user_id = ?
+              AND created_at >= ?
+              AND status IN (
+                  'completed', 'failed', 'expired',
+                  'unavailable', 'virtual_storyteller', 'not_audiobook'
+              )
+            ORDER BY COALESCE(completed_at, created_at) DESC
+            LIMIT 50
+            """,
+            (user_id, cutoff),
+        ).fetchall()
+
+    def get_user_queue(self, user_id: int) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            """
+            SELECT id, url, slug, status, created_at, available_at
+            FROM download_jobs
+            WHERE user_id = ?
+              AND status IN ('queued', 'processing')
+            ORDER BY
+                CASE WHEN status = 'processing' THEN 0 ELSE 1 END,
+                available_at,
+                created_at,
+                id
+            """,
+            (user_id,),
+        ).fetchall()
 
     def set_job_available_at(self, job_id: int, available_at: float) -> None:
         self.connection.execute(
@@ -586,6 +729,23 @@ class Database:
         self.connection.execute(
             "DELETE FROM download_urls WHERE file_path = ?",
             (file_path,),
+        )
+        self.connection.commit()
+
+    def get_expired_download_urls(self) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            """
+            SELECT id, file_path
+            FROM download_urls
+            WHERE expires_at <= ?
+            """,
+            (time.time(),),
+        ).fetchall()
+
+    def remove_expired_download_url(self, download_id: int) -> None:
+        self.connection.execute(
+            "DELETE FROM download_urls WHERE id = ?",
+            (download_id,),
         )
         self.connection.commit()
 

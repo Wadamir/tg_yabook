@@ -5,16 +5,23 @@ services:
     env_file:
       - .env
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
       - /opt/yabook:/opt/yabook
       - ./storage:/app/storage
+    ports:
+      - "8080:8080"
+    depends_on:
+      - downloader
     restart: unless-stopped
 
-  files:
-    image: nginx:alpine
-    container_name: telegram-bot-files
+  downloader:
+    build: .
+    container_name: telegram-bot-downloader
+    command: python -m bot.services.downloader_api
+    env_file:
+      - .env
     volumes:
-      - /opt/yabook/MyBooks:/usr/share/nginx/html:ro
-    ports:
-      - "8080:80"
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/yabook:/opt/yabook
+    expose:
+      - "8081"
     restart: unless-stopped

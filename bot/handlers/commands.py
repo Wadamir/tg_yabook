@@ -17,12 +17,31 @@ def configure_commands(db: Database) -> None:
     database = db
 
 
+def is_allowed(user_id: int) -> bool:
+    if str(user_id).strip() in {
+        value.strip()
+        for value in settings.bot_admin_id.replace(",", " ").split()
+        if value.strip()
+    }:
+        return True
+    return str(user_id).strip() in {
+        value.strip()
+        for value in settings.allowed_user_ids.replace(",", " ").split()
+        if value.strip()
+    }
+
+
 @router.message(CommandStart())
 async def start(message: Message) -> None:
     if message.from_user is None:
         return
+    if message.chat.type != "private":
+        return
 
     user_id = message.from_user.id
+    if not is_allowed(user_id):
+        await message.answer(tr_user(user_id, "access_denied"))
+        return
     logger.info(
         "[message] received user_id={} kind=start_command username={}",
         user_id,

@@ -1,8 +1,6 @@
 import asyncio
-import random
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
@@ -11,6 +9,7 @@ from loguru import logger
 from bot.config.settings import settings
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
+from bot.services.file_server import build_signed_download_url
 from bot.services.downloader import (
     DownloaderLinkRecognitionError,
     YabookDownloaderService,
@@ -18,13 +17,7 @@ from bot.services.downloader import (
 
 
 def build_download_url(audiobook_path: Path) -> str:
-    books_dir = (Path(settings.yabook_dir) / "MyBooks").resolve()
-    try:
-        relative_path = audiobook_path.resolve().relative_to(books_dir)
-    except ValueError:
-        relative_path = Path(audiobook_path.name)
-    encoded_path = quote(relative_path.as_posix(), safe="/")
-    return f"{settings.public_files_base_url.rstrip('/')}/{encoded_path}"
+    return build_signed_download_url(audiobook_path)
 
 
 def format_retention(language: str) -> str:
@@ -42,7 +35,7 @@ def format_retention(language: str) -> str:
     return f"{hours:g} hours"
 
 
-async def download_worker(bot: Bot, database: Database) -> None:
+async def _download_worker_loop(bot: Bot, database: Database) -> None:
     while True:
         job = database.next_job()
         if job is None:
@@ -333,15 +326,44 @@ async def download_worker(bot: Bot, database: Database) -> None:
 
 
 
-async def retention_worker(database: Database) -> None:
+async def download_worker(bot: Bot, database: Database) -> None:
     while True:
-        for row in database.files_to_expire(settings.file_retention_seconds):
+        try:
+            await _download_worker_loop(bot, database)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            reset_count = database.reset_processing_jobs()
+            logger.exception(
+                "[worker] unexpected worker error; reset {} processing jobs and restart: {}",
+                reset_count,
+                exc,
+            )
+            await asyncio.sleep(5)
+
+
+async def _retention_worker_loop(database: Database) -> None:
+    while True:
+        for row in database.get_expired_download_urls():
             file_path = Path(str(row["file_path"]))
             try:
                 file_path.unlink(missing_ok=True)
             except OSError as exc:
                 logger.exception("Could not remove expired file {}: {}", file_path, exc)
                 continue
-            database.mark_expired(int(row["id"]))
             database.remove_download_url_by_file(str(file_path))
         await asyncio.sleep(60)
+
+
+async def retention_worker(database: Database) -> None:
+    while True:
+        try:
+            await _retention_worker_loop(database)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.exception(
+                "[retention-worker] unexpected error; restarting: {}",
+                exc,
+            )
+            await asyncio.sleep(5)
