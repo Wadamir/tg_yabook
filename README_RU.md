@@ -137,6 +137,18 @@ docker compose logs -f bot
 docker compose down
 ```
 
+В репозитории также доступны Make-команды:
+
+```bash
+make up
+make restart
+make logs
+make status
+make dev
+make db-reset
+make full-reset
+```
+
 ## Настройка сервера
 
 Контейнер бота монтирует Docker socket и каталог `/opt/yabook` с хоста:

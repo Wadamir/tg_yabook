@@ -137,6 +137,18 @@ Stop the containers with:
 docker compose down
 ```
 
+The repository also provides Make targets:
+
+```bash
+make up
+make restart
+make logs
+make status
+make dev
+make db-reset
+make full-reset
+```
+
 ## Server Setup
 
 The bot container mounts the Docker socket and `/opt/yabook` from the host:
