@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramBadRequest
 from loguru import logger
 
 from bot.config.settings import settings
@@ -61,10 +62,80 @@ async def download_worker(bot: Bot, database: Database) -> None:
         )
 
         audiobook_path: Path | None = None
+        progress_message_id = job["progress_message_id"]
+        progress_text = tr_user(int(job["user_id"]), "reading_info")
+        loop = asyncio.get_running_loop()
+        progress_variant = 0
+        progress_status = "reading_info"
+
+        async def edit_progress(text: str) -> None:
+            nonlocal progress_text
+            if progress_message_id is None or text == progress_text:
+                return
+            try:
+                await bot.edit_message_text(
+                    chat_id=int(job["user_id"]),
+                    message_id=int(progress_message_id),
+                    text=text,
+                )
+                progress_text = text
+            except TelegramBadRequest as exc:
+                if "message is not modified" not in str(exc).lower():
+                    logger.warning(
+                        "[worker] progress update failed job_id={} error={}",
+                        job["id"],
+                        exc,
+                    )
+
+        async def heartbeat() -> None:
+            nonlocal progress_variant
+            while True:
+                await asyncio.sleep(15)
+                progress_variant = (progress_variant + 1) % 10
+                variant_key = f"progress_{progress_variant + 1}"
+                variant = tr_user(int(job["user_id"]), variant_key)
+                size_text = ""
+                candidates = list(
+                    (Path(settings.yabook_dir) / "MyBooks").rglob("*.m4b")
+                )
+                if candidates:
+                    latest = max(
+                        (path for path in candidates if path.is_file()),
+                        key=lambda path: path.stat().st_mtime,
+                        default=None,
+                    )
+                    if latest is not None:
+                        size_mb = latest.stat().st_size / 1024 / 1024
+                        size_text = "\n" + tr_user(
+                            int(job["user_id"]),
+                            "downloading_file",
+                            size=f"{size_mb:.1f} MB",
+                        )
+                base = tr_user(int(job["user_id"]), progress_status)
+                await edit_progress(f"{base}{size_text}\n\n{variant}")
+
+        heartbeat_task = asyncio.create_task(heartbeat())
+        await edit_progress(progress_text)
+
+        def downloader_progress(line: str) -> None:
+            nonlocal progress_status
+            lowered = line.lower()
+            if "скачивание глав" in lowered or "downloading chapters" in lowered:
+                progress_status = "downloading_chapters"
+            elif "объединение глав" in lowered or "merging" in lowered:
+                progress_status = "merging_audiobook"
+            elif "определён тип" in lowered or "качество аудио" in lowered:
+                progress_status = "reading_info"
+            else:
+                return
+            text = tr_user(int(job["user_id"]), progress_status)
+            asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
+
         try:
             audiobook_path = await asyncio.to_thread(
                 YabookDownloaderService().download_book,
                 str(job["url"]),
+                downloader_progress,
             )
             audiobook_path = Path(audiobook_path)
             file_size = audiobook_path.stat().st_size
@@ -82,16 +153,25 @@ async def download_worker(bot: Bot, database: Database) -> None:
             retention_text = format_retention(language)
 
             database.mark_completed(int(job["id"]), str(audiobook_path))
-            await bot.send_message(
-                chat_id=int(job["user_id"]),
-                text=tr_user(
-                    int(job["user_id"]),
-                    "download_link_ready",
-                    url=download_url,
-                    retention=retention_text,
-                ),
-                disable_web_page_preview=True,
+            final_text = tr_user(
+                int(job["user_id"]),
+                "download_link_ready",
+                url=download_url,
+                retention=retention_text,
             )
+            if progress_message_id is not None:
+                await bot.edit_message_text(
+                    chat_id=int(job["user_id"]),
+                    message_id=int(progress_message_id),
+                    text=final_text,
+                    disable_web_page_preview=True,
+                )
+            else:
+                await bot.send_message(
+                    chat_id=int(job["user_id"]),
+                    text=final_text,
+                    disable_web_page_preview=True,
+                )
             logger.info(
                 "[worker] download link delivered job_id={} user_id={} file={} url={} retention_seconds={}",
                 job["id"],
@@ -116,12 +196,23 @@ async def download_worker(bot: Bot, database: Database) -> None:
             else:
                 database.mark_failed(int(job["id"]), str(exc))
             try:
-                await bot.send_message(
-                    chat_id=int(job["user_id"]),
-                    text=tr_user(int(job["user_id"]), "failed_download"),
-                )
+                failed_text = tr_user(int(job["user_id"]), "failed_download")
+                if progress_message_id is not None:
+                    await bot.edit_message_text(
+                        chat_id=int(job["user_id"]),
+                        message_id=int(progress_message_id),
+                        text=failed_text,
+                    )
+                else:
+                    await bot.send_message(
+                        chat_id=int(job["user_id"]),
+                        text=failed_text,
+                    )
             except Exception:
                 logger.exception("Could not notify user {}", job["user_id"])
+
+        heartbeat_task.cancel()
+        await asyncio.gather(heartbeat_task, return_exceptions=True)
 
         next_job = database.get_next_user_job(int(job["user_id"]))
         if next_job is not None:

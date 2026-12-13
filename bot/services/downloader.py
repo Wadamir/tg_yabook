@@ -3,6 +3,7 @@ from pathlib import Path
 
 import docker
 from loguru import logger
+from collections.abc import Callable
 
 from bot.config.settings import settings
 
@@ -12,7 +13,11 @@ class YabookDownloaderService:
         self.yabook_dir = Path(settings.yabook_dir)
         self.books_dir = self.yabook_dir / "MyBooks"
 
-    def download_book(self, url: str) -> Path:
+    def download_book(
+        self,
+        url: str,
+        progress_callback: Callable[[str], None] | None = None,
+    ) -> Path:
         """Run the local downloader container and return the downloaded M4B path."""
         logger.info(
             "[downloader-start] image={} yabook_dir={} url={}",
@@ -47,6 +52,27 @@ class YabookDownloaderService:
                 container.short_id,
                 url,
             )
+            logs = container.attach(
+                stdout=True,
+                stderr=True,
+                stream=True,
+                logs=True,
+            )
+            output_lines: list[str] = []
+            for chunk in logs:
+                if isinstance(chunk, bytes):
+                    text = chunk.decode("utf-8", errors="replace")
+                else:
+                    text = str(chunk)
+                for line in text.splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    output_lines.append(line)
+                    logger.info("[downloader-output] {}", line)
+                    if progress_callback is not None:
+                        progress_callback(line)
+
             wait_result = container.wait(timeout=settings.download_timeout)
             status_code = wait_result.get("StatusCode", 1)
             logger.info(

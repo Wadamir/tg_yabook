@@ -11,6 +11,9 @@ TEXTS = {
     "access_denied": "🚫 You are not allowed to use this bot.",
     "queue_full": "🚫 Your download queue for the next 24 hours is full. Please try again later.",
     "reading_info": "🔍 Reading audiobook information…",
+    "downloading_chapters": "⬇️ Downloading audiobook chapters...",
+    "merging_audiobook": "🧩 Merging chapters into M4B...",
+    "downloading_file": "⬇️ Downloading audio: {size}",
 
     "info_ready": "✅ Audiobook information ready. Duration: {duration}\n⬇️ Proceeding to download...",
 

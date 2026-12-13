@@ -195,7 +195,9 @@ async def handle_text(message: Message) -> None:
         position,
         url,
     )
-    await message.answer(
+    queue_message = await message.answer(
         tr_user(user_id, "queue")
         + f"\nPosition: {position}"
     )
+    if database is not None:
+        database.set_progress_message_id(job_id, queue_message.message_id)

@@ -57,6 +57,25 @@ class Database:
             );
             """
         )
+        columns = {
+            row["name"]
+            for row in self.connection.execute("PRAGMA table_info(download_jobs)").fetchall()
+        }
+        if "progress_message_id" not in columns:
+            self.connection.execute(
+                "ALTER TABLE download_jobs ADD COLUMN progress_message_id INTEGER"
+            )
+        self.connection.commit()
+
+    def set_progress_message_id(self, job_id: int, message_id: int) -> None:
+        self.connection.execute(
+            """
+            UPDATE download_jobs
+            SET progress_message_id = ?
+            WHERE id = ?
+            """,
+            (message_id, job_id),
+        )
         self.connection.commit()
 
     def count_recent_jobs(self, user_id: int, window_seconds: int) -> int:

@@ -67,3 +67,12 @@ full-reset: clean
 	fi
 	docker compose build --no-cache
 	docker compose up -d
+
+# Pull latest code and recreate containers without touching the database
+update:
+	git pull --rebase
+	docker compose up -d --build --force-recreate
+
+# Recreate a single container so it re-reads .env
+restart-bot:
+	docker compose up -d --force-recreate bot
