@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import docker
+from docker.errors import DockerException
 from loguru import logger
 from collections.abc import Callable
 
@@ -124,7 +125,7 @@ class YabookDownloaderService:
                 "[downloader] output tail=%s",
                 container_output[-2000:].replace("\n", " | "),
             )
-        except docker.errors.DockerException as exc:
+        except DockerException as exc:
             raise RuntimeError("Could not start the local downloader.") from exc
         finally:
             if container is not None:

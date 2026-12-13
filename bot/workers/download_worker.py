@@ -55,17 +55,20 @@ async def download_worker(bot: Bot, database: Database) -> None:
 
         if not database.mark_processing(int(job["id"])):
             continue
+        job_id = int(job["id"])
+        user_id = int(job["user_id"])
+        job_url = str(job["url"])
         logger.info(
             "[worker] received job job_id={} user_id={} url={}",
-            job["id"],
-            job["user_id"],
-            job["url"],
+            job_id,
+            user_id,
+            job_url,
         )
         logger.info(
             "[worker] download started job_id={} user_id={} url={}",
-            job["id"],
-            job["user_id"],
-            job["url"],
+            job_id,
+            user_id,
+            job_url,
         )
 
         audiobook_path: Path | None = None
@@ -86,7 +89,7 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 return
             try:
                 await bot.edit_message_text(
-                    chat_id=int(job["user_id"]),
+                    chat_id=user_id,
                     message_id=int(progress_message_id),
                     text=text,
                 )
@@ -95,7 +98,7 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 if "message is not modified" not in str(exc).lower():
                     logger.warning(
                         "[worker] progress update failed job_id={} error={}",
-                        job["id"],
+                        job_id,
                         exc,
                     )
 
@@ -105,7 +108,7 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 await asyncio.sleep(15)
                 progress_variant = (progress_variant + 1) % 10
                 variant_key = f"progress_{progress_variant + 1}"
-                variant = tr_user(int(job["user_id"]), variant_key)
+                variant = tr_user(user_id, variant_key)
                 size_text = ""
                 candidates = list(
                     (Path(settings.yabook_dir) / "MyBooks").rglob("*.m4b")
@@ -124,11 +127,11 @@ async def download_worker(bot: Bot, database: Database) -> None:
                     if latest is not None:
                         size_mb = latest.stat().st_size / 1024 / 1024
                         size_text = "\n" + tr_user(
-                            int(job["user_id"]),
+                            user_id,
                             "downloading_file",
                             size=f"{size_mb:.1f} MB",
                         )
-                base = tr_user(int(job["user_id"]), progress_status)
+                base = tr_user(user_id, progress_status)
                 await edit_progress(f"{base}{size_text}\n\n{variant}")
 
         heartbeat_task = asyncio.create_task(heartbeat())
@@ -145,7 +148,7 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 progress_status = "reading_info"
             else:
                 return
-            text = tr_user(int(job["user_id"]), progress_status)
+            text = tr_user(user_id, progress_status)
             asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
         try:

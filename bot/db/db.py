@@ -201,8 +201,8 @@ class Database:
             SELECT COUNT(*) AS count
             FROM download_jobs
             WHERE user_id = ?
-              AND created_at >= ?
-              AND status IN ('queued', 'processing', 'completed')
+                AND created_at >= ?
+                AND status IN ('queued', 'processing', 'completed')
             """,
             (user_id, cutoff),
         ).fetchone()
@@ -225,7 +225,10 @@ class Database:
             (user_id, url, parameter_url or url, time.time(), available_at),
         )
         self.connection.commit()
-        return int(cursor.lastrowid)
+        lastrowid = cursor.lastrowid
+        if lastrowid is None:
+            raise RuntimeError("Failed to create download job: SQLite did not return an ID")
+        return lastrowid
 
     def next_job(self) -> sqlite3.Row | None:
         return self.connection.execute(
@@ -233,7 +236,7 @@ class Database:
             SELECT *
             FROM download_jobs
             WHERE status = 'queued'
-              AND available_at <= ?
+                AND available_at <= ?
             ORDER BY created_at, id
             LIMIT 1
             """,
