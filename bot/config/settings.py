@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     download_interval_min_seconds: int = 3600
     download_interval_max_seconds: int = 7200
     db_path: str = "storage/db/bot.sqlite3"
+    bot_admin_id: str = ""
+    bot_moderator_ids: str = ""
+    app_env: str = "dev"
+    app_debug: bool = True
+    http_proxy: str = ""
+    https_proxy: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env", 
@@ -21,6 +27,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_download_limits(self):
+        if self.app_env not in {"dev", "test", "prod"}:
+            raise ValueError("app_env must be one of: dev, test, prod")
         if self.file_retention_seconds < 0:
             raise ValueError("file_retention_seconds must not be negative")
         if self.daily_download_limit < 1:

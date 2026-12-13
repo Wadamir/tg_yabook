@@ -1,0 +1,104 @@
+from aiogram import F, Router
+from aiogram.types import (
+    CallbackQuery,
+    LabeledPrice,
+    Message,
+    PreCheckoutQuery,
+)
+
+from bot.db.db import Database
+from bot.i18n.helpers import tr_user
+from bot.i18n.service import is_supported_lang
+from bot.keyboards.main import main_keyboard
+
+router = Router(name="callbacks")
+database: Database | None = None
+
+
+def configure_callbacks(db: Database) -> None:
+    global database
+    database = db
+
+
+@router.callback_query(F.data.startswith("lang_"))
+async def set_language(callback: CallbackQuery) -> None:
+    language = callback.data.removeprefix("lang_") if callback.data else ""
+    if not is_supported_lang(language) or callback.from_user is None:
+        await callback.answer()
+        return
+
+    if database is not None:
+        database.set_user_language(callback.from_user.id, language)
+
+    await callback.answer(tr_user(callback.from_user.id, "language_set"))
+    if callback.message:
+        await callback.message.edit_text(tr_user(callback.from_user.id, "language_set"))
+        await callback.message.answer(
+            tr_user(callback.from_user.id, "after_language_set"),
+            reply_markup=main_keyboard(callback.from_user.id),
+        )
+
+
+INVOICE_OPTIONS = {
+    "donate_10": 10,
+    "donate_100": 100,
+    "donate_300": 300,
+    "donate_500": 500,
+}
+
+
+@router.callback_query(F.data.startswith("donate_"))
+async def donate(callback: CallbackQuery) -> None:
+    if callback.data not in INVOICE_OPTIONS or callback.from_user is None:
+        await callback.answer()
+        return
+
+    stars = INVOICE_OPTIONS[callback.data]
+    await callback.answer()
+    await callback.message.answer_invoice(
+        title=tr_user(callback.from_user.id, "donation_title"),
+        description=tr_user(callback.from_user.id, "donation_description"),
+        payload=callback.data,
+        currency="XTR",
+        prices=[LabeledPrice(label=f"{stars} Stars", amount=stars)],
+        provider_token="",
+    )
+
+
+@router.pre_checkout_query()
+async def pre_checkout(query: PreCheckoutQuery) -> None:
+    expected = INVOICE_OPTIONS.get(query.invoice_payload)
+    valid = expected is not None and query.currency == "XTR" and query.total_amount == expected
+    await query.answer(
+        ok=valid,
+        error_message="Invalid invoice payload or amount" if not valid else None,
+    )
+
+
+@router.message(F.successful_payment)
+async def successful_payment(message: Message) -> None:
+    payment = message.successful_payment
+    if payment is None or message.from_user is None:
+        return
+
+    expected = INVOICE_OPTIONS.get(payment.invoice_payload)
+    if (
+        expected is None
+        or payment.currency != "XTR"
+        or payment.total_amount != expected
+    ):
+        await message.answer("Payment rejected: invalid invoice.")
+        return
+
+    if database is not None:
+        database.log_donation(
+            user_id=message.from_user.id,
+            stars=payment.total_amount,
+            payload=payment.invoice_payload,
+            telegram_charge_id=payment.telegram_payment_charge_id,
+            provider_charge_id=payment.provider_payment_charge_id,
+        )
+
+    await message.answer(
+        tr_user(message.from_user.id, "donation_thanks", stars=payment.total_amount)
+    )

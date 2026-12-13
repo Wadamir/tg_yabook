@@ -8,6 +8,8 @@ TEXTS = {
     "start_welcome_back": "Welcome back, my friend! 👋",
 
     "queue": "⏳ Task added to queue. Please wait.",
+    "access_denied": "🚫 You are not allowed to use this bot.",
+    "queue_full": "🚫 Your download queue for the next 24 hours is full. Please try again later.",
     "reading_info": "🔍 Reading audiobook information…",
 
     "info_ready": "✅ Audiobook information ready. Duration: {duration}\n⬇️ Proceeding to download...",
@@ -18,9 +20,40 @@ TEXTS = {
     "download_eta": "⏳ Estimated time remaining: {eta}",
     "btn_admin_mode": "🛠 Administrator",
     "btn_user_mode": "👤 User",
+    "btn_queue_status": "📥 Queue",
+    "btn_system_status": "⚙️ System",
+    "btn_stats": "📊 Stats",
+    "btn_users": "👥 Users",
+    "btn_downloads": "📥 Downloads",
     "admin_mode_enabled": "🛠 Administrator mode enabled.",
     "user_mode_enabled": "👤 User mode enabled.",
     "main_keyboard_ready": "Menu updated.",
+    "admin_stats": (
+        "📊 <b>System status</b>\n\n"
+        "👥 Users: <b>{users}</b>\n"
+        "⏳ Queued: <b>{queued}</b>\n"
+        "⚙️ Processing: <b>{processing}</b>\n"
+        "✅ Completed: <b>{completed}</b>\n"
+        "❌ Failed: <b>{failed}</b>\n"
+        "🌍 Environment: <b>{environment}</b>"
+    ),
+    "admin_users": (
+        "👥 <b>User statistics</b>\n\n"
+        "Registered users: <b>{users}</b>\n"
+        "New today: <b>{users_today}</b>\n"
+        "Active today: <b>{active_today}</b>\n\n"
+        "<b>Top users</b>\n{top_users}"
+    ),
+    "admin_downloads": (
+        "📥 <b>Download statistics</b>\n\n"
+        "Total: <b>{total}</b>\n"
+        "Today: <b>{today}</b>\n"
+        "Queued: <b>{queued}</b>\n"
+        "Processing: <b>{processing}</b>\n"
+        "Completed: <b>{completed}</b>\n"
+        "Failed: <b>{failed}</b>\n"
+        "Failure rate: <b>{failure_rate}%</b>"
+    ),
 
     "job_completed": "✅ Your job has been completed successfully.",
 

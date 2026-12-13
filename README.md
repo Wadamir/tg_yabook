@@ -84,8 +84,26 @@ The fields are loaded in `bot/config/settings.py`:
 | `DOWNLOAD_INTERVAL_MIN_SECONDS` | No; defaults to `3600` | Minimum random interval between user downloads |
 | `DOWNLOAD_INTERVAL_MAX_SECONDS` | No; defaults to `7200` | Maximum random interval between user downloads |
 | `DB_PATH` | No; defaults to `storage/db/bot.sqlite3` | SQLite queue and job database |
+| `BOT_ADMIN_ID` | No | Administrator Telegram ID |
+| `BOT_MODERATOR_IDS` | No | Reserved comma-separated moderator Telegram IDs |
+| `APP_ENV` | No; defaults to `dev` | Application environment: `dev`, `test`, or `prod` |
+| `APP_DEBUG` | No; defaults to `true` | Enables debug logging |
+| `HTTP_PROXY` | No | Reserved HTTP proxy URL |
+| `HTTPS_PROXY` | No | Reserved HTTPS proxy URL |
 
-Additional variables in `.env.example` are not used by the current `Settings` implementation.
+## Language and Menu
+
+On first `/start`, the bot asks the user to choose English or Russian and stores the choice in SQLite.
+The main keyboard provides:
+
+- Language selection
+- Help and FAQ
+- Telegram Stars donations
+- Administrator menu with queue and system status
+
+The bot implements pre-checkout validation and verifies successful Star payments before recording them.
+
+`BOT_MODERATOR_IDS`, `HTTP_PROXY`, and `HTTPS_PROXY` are loaded for future use but are not currently enforced.
 
 Do not commit `.env` or publish the Telegram bot token.
 

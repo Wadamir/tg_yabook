@@ -37,6 +37,24 @@ class Database:
 
             CREATE INDEX IF NOT EXISTS idx_download_jobs_status_available
             ON download_jobs(status, available_at);
+
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY,
+                language TEXT,
+                registered_at REAL NOT NULL,
+                last_seen_at REAL NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS donations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                stars INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                telegram_charge_id TEXT,
+                provider_charge_id TEXT,
+                created_at REAL NOT NULL,
+                UNIQUE(telegram_charge_id)
+            );
             """
         )
         self.connection.commit()
@@ -169,6 +187,119 @@ class Database:
             (job_id,),
         )
         self.connection.commit()
+
+    def register_user(self, user_id: int) -> bool:
+        now = time.time()
+        existing = self.connection.execute(
+            "SELECT 1 FROM users WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        self.connection.execute(
+            """
+            INSERT INTO users (user_id, language, registered_at, last_seen_at)
+            VALUES (?, NULL, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET last_seen_at = excluded.last_seen_at
+            """,
+            (user_id, now, now),
+        )
+        self.connection.commit()
+        return existing is None
+
+    def get_user_language(self, user_id: int) -> str | None:
+        row = self.connection.execute(
+            "SELECT language FROM users WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        return str(row["language"]) if row and row["language"] else None
+
+    def set_user_language(self, user_id: int, language: str) -> None:
+        now = time.time()
+        self.connection.execute(
+            """
+            INSERT INTO users (user_id, language, registered_at, last_seen_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                language = excluded.language,
+                last_seen_at = excluded.last_seen_at
+            """,
+            (user_id, language, now, now),
+        )
+        self.connection.commit()
+
+    def log_donation(
+        self,
+        user_id: int,
+        stars: int,
+        payload: str,
+        telegram_charge_id: str,
+        provider_charge_id: str,
+    ) -> bool:
+        cursor = self.connection.execute(
+            """
+            INSERT OR IGNORE INTO donations (
+                user_id, stars, payload, telegram_charge_id,
+                provider_charge_id, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                stars,
+                payload,
+                telegram_charge_id,
+                provider_charge_id,
+                time.time(),
+            ),
+        )
+        self.connection.commit()
+        return cursor.rowcount == 1
+
+    def get_admin_stats(self) -> sqlite3.Row:
+        return self.connection.execute(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM users) AS users,
+                (SELECT COUNT(*) FROM users WHERE registered_at >= ?) AS users_today,
+                (SELECT COUNT(*) FROM users WHERE last_seen_at >= ?) AS active_today,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'queued') AS queued,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'processing') AS processing,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'completed') AS completed,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'failed') AS failed,
+                (SELECT COUNT(*) FROM download_jobs WHERE created_at >= ?) AS downloads_today,
+                (SELECT COUNT(*) FROM donations) AS donations,
+                (SELECT COALESCE(SUM(stars), 0) FROM donations) AS stars
+            """,
+            (time.time() - 86400, time.time() - 86400, time.time() - 86400),
+        ).fetchone()
+
+    def get_user_stats(self) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            """
+            SELECT u.user_id,
+                   u.language,
+                   u.last_seen_at,
+                   COUNT(j.id) AS jobs
+            FROM users u
+            LEFT JOIN download_jobs j ON j.user_id = u.user_id
+            GROUP BY u.user_id
+            ORDER BY jobs DESC, u.last_seen_at DESC
+            LIMIT 10
+            """
+        ).fetchall()
+
+    def get_download_stats(self) -> sqlite3.Row:
+        return self.connection.execute(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM download_jobs) AS total,
+                (SELECT COUNT(*) FROM download_jobs WHERE created_at >= ?) AS today,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'completed') AS completed,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'failed') AS failed,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'queued') AS queued,
+                (SELECT COUNT(*) FROM download_jobs WHERE status = 'processing') AS processing
+            """,
+            (time.time() - 86400,),
+        ).fetchone()
 
     def close(self) -> None:
         self.connection.close()

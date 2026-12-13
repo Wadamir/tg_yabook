@@ -5,21 +5,27 @@ from urllib.parse import urlparse
 from aiogram import F, Router
 from aiogram.types import Message
 
-from bot.i18n.en import (
-    DOWNLOAD_FAILED,
-    DOWNLOAD_STARTED,
-    ACCESS_DENIED,
-    QUEUE_FULL,
-    QUEUED,
-    SEND_YANDEX_BOOKS_LINK,
-)
 from bot.config.settings import settings
 from bot.db.db import Database
+from bot.i18n.helpers import tr_user
+from bot.keyboards.main import (
+    donate_keyboard,
+    is_admin,
+    language_keyboard,
+    main_keyboard,
+)
+from bot.admin.stats import (
+    build_admin_stats_text,
+    build_downloads_stats_text,
+    build_system_info_text,
+    build_users_stats_text,
+)
 
 router = Router(name="messages")
 
 URL_PATTERN = re.compile(r"https?://[^\s]+")
 database: Database | None = None
+admin_modes: set[int] = set()
 
 
 def configure_database(db: Database) -> None:
@@ -28,6 +34,8 @@ def configure_database(db: Database) -> None:
 
 
 def is_allowed(user_id: int) -> bool:
+    if is_admin(user_id):
+        return True
     allowed = {
         int(value.strip())
         for value in settings.allowed_user_ids.replace(",", " ").split()
@@ -48,23 +56,96 @@ def extract_yandex_books_url(text: str) -> str | None:
 
 @router.message(F.text)
 async def handle_text(message: Message) -> None:
-    if message.from_user is None or not is_allowed(message.from_user.id):
-        await message.answer(ACCESS_DENIED)
+    if message.from_user is None:
+        return
+
+    user_id = message.from_user.id
+    if not is_allowed(user_id):
+        await message.answer(tr_user(user_id, "access_denied"))
+        return
+
+    language_text = tr_user(user_id, "btn_language")
+    help_text = tr_user(user_id, "btn_help")
+    donate_text = tr_user(user_id, "btn_donate")
+    admin_mode_text = tr_user(user_id, "btn_admin_mode")
+    user_mode_text = tr_user(user_id, "btn_user_mode")
+    stats_text = tr_user(user_id, "btn_stats")
+    users_text = tr_user(user_id, "btn_users")
+    downloads_text = tr_user(user_id, "btn_downloads")
+    system_status_text = tr_user(user_id, "btn_system_status")
+    text = (message.text or "").strip()
+
+    if is_admin(user_id) and text == admin_mode_text:
+        admin_modes.add(user_id)
+        await message.answer(
+            tr_user(user_id, "admin_mode_enabled"),
+            reply_markup=main_keyboard(user_id, admin_mode=True),
+        )
+        return
+    if is_admin(user_id) and text == user_mode_text:
+        admin_modes.discard(user_id)
+        await message.answer(
+            tr_user(user_id, "user_mode_enabled"),
+            reply_markup=main_keyboard(user_id),
+        )
+        return
+    if is_admin(user_id) and text in {
+        stats_text,
+        users_text,
+        downloads_text,
+        system_status_text,
+    }:
+        if database is None:
+            await message.answer(tr_user(user_id, "internal_error"))
+            return
+        language = database.get_user_language(user_id) or "en"
+        if text == stats_text:
+            report = build_admin_stats_text(database, language)
+        elif text == users_text:
+            report = build_users_stats_text(database, language)
+        elif text == downloads_text:
+            report = build_downloads_stats_text(database, language)
+        else:
+            report = build_system_info_text()
+        await message.answer(
+            report,
+            parse_mode="HTML",
+            reply_markup=main_keyboard(user_id, admin_mode=True),
+        )
+        return
+
+    if text == language_text:
+        await message.answer(
+            tr_user(user_id, "start_choose_language"),
+            reply_markup=language_keyboard(),
+        )
+        return
+    if text == help_text:
+        await message.answer(
+            tr_user(user_id, "help_text"),
+            parse_mode="HTML",
+        )
+        return
+    if text == donate_text:
+        await message.answer(
+            tr_user(user_id, "donate_prompt"),
+            reply_markup=donate_keyboard(user_id),
+        )
         return
 
     url = extract_yandex_books_url(message.text or "")
     if url is None:
-        await message.answer(SEND_YANDEX_BOOKS_LINK)
+        await message.answer(tr_user(user_id, "unsupported_platform"))
         return
 
     if database is None:
-        await message.answer(DOWNLOAD_FAILED)
+        await message.answer(tr_user(user_id, "failed_download"))
         return
 
     user_id = message.from_user.id
     recent_jobs = database.count_recent_jobs(user_id, 86400)
     if recent_jobs >= settings.daily_download_limit:
-        await message.answer(QUEUE_FULL)
+        await message.answer(tr_user(user_id, "queue_full"))
         return
 
     job_id = database.create_job(user_id, url, time.time())
@@ -84,4 +165,7 @@ async def handle_text(message: Message) -> None:
         (job_id, job_id, job_id),
     ).fetchone()
     position = int(position_row["position"])
-    await message.answer(QUEUED.format(position=position))
+    await message.answer(
+        tr_user(user_id, "queue")
+        + f"\nPosition: {position}"
+    )
