@@ -139,21 +139,6 @@ class YabookDownloaderService:
                 if path.is_file()
             ]
 
-            if candidates:
-                latest = max(
-                    candidates,
-                    key=lambda path: path.stat().st_mtime_ns,
-                )
-                elapsed = time.monotonic() - stage_started
-                if elapsed >= 5:
-                    logger.info(
-                        "[timing] stage=yabook_file_lookup "
-                        "duration_ms={:.0f} file={} result=latest-fallback",
-                        elapsed * 1000,
-                        latest,
-                    )
-                    return latest
-
             absolute_matches = re.findall(
                 r"/[^\r\n]+\.m4b",
                 container_output,
@@ -187,6 +172,11 @@ class YabookDownloaderService:
                 if before.get(path.resolve()) != path.stat().st_mtime_ns
             ]
             if changed:
+                if len(changed) != 1:
+                    raise FileNotFoundError(
+                        "Unable to determine the downloaded book because "
+                        f"{len(changed)} M4B files changed during this download."
+                    )
                 result_path = max(changed, key=lambda path: path.stat().st_mtime_ns)
                 logger.info(
                     "[timing] stage=yabook_file_lookup "
@@ -203,6 +193,11 @@ class YabookDownloaderService:
                     if path.stat().st_mtime_ns >= stage_started_ns
                 ]
                 if fresh_candidates:
+                    if len(fresh_candidates) != 1:
+                        raise FileNotFoundError(
+                            "Unable to determine the downloaded book because "
+                            f"{len(fresh_candidates)} fresh M4B files were found."
+                        )
                     result_path = max(
                         fresh_candidates,
                         key=lambda path: path.stat().st_mtime_ns,

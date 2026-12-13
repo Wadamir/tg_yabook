@@ -1,5 +1,6 @@
 import re
 import time
+import random
 from urllib.parse import urlparse
 
 from aiogram import F, Router
@@ -14,6 +15,11 @@ from bot.keyboards.main import (
     is_admin,
     language_keyboard,
     main_keyboard,
+)
+from bot.utils.yandex_url import (
+    add_parameter_to_url,
+    canonicalize_yandex_url,
+    extract_url_parameters,
 )
 from bot.admin.stats import (
     build_admin_stats_text,
@@ -158,6 +164,46 @@ async def handle_text(message: Message) -> None:
         return
 
     user_id = message.from_user.id
+    canonical_url = canonicalize_yandex_url(url)
+    parameters = extract_url_parameters(url)
+    if parameters:
+        database.save_download_parameters(parameters)
+
+    active_download = database.get_active_download(canonical_url)
+    if active_download is not None:
+        language = database.get_user_language(user_id) or "en"
+        remaining_seconds = max(
+            0,
+            int(float(active_download["expires_at"]) - time.time()),
+        )
+        hours = remaining_seconds / 3600
+        if language == "ru":
+            if remaining_seconds < 3600:
+                retention = f"{max(1, remaining_seconds // 60)} мин"
+            else:
+                retention = f"{hours:.1f} ч"
+        else:
+            if remaining_seconds < 3600:
+                retention = f"{max(1, remaining_seconds // 60)} min"
+            else:
+                retention = f"{hours:.1f} hours"
+        await message.answer(
+            tr_user(
+                user_id,
+                "download_link_ready",
+                url=str(active_download["public_url"]),
+                retention=retention,
+            ),
+            disable_web_page_preview=True,
+        )
+        logger.info(
+            "[cache] active download returned user_id={} url={} file={}",
+            user_id,
+            canonical_url,
+            active_download["file_path"],
+        )
+        return
+
     recent_jobs = database.count_recent_jobs(user_id, 86400)
     if recent_jobs >= settings.daily_download_limit:
         logger.warning(
@@ -169,7 +215,37 @@ async def handle_text(message: Message) -> None:
         await message.answer(tr_user(user_id, "queue_full"))
         return
 
-    job_id = database.create_job(user_id, url, time.time())
+    downloader_url = canonical_url
+    if parameters:
+        selected_parameter = random.choice(list(parameters.items()))
+    else:
+        selected_parameter = database.get_random_parameter()
+
+    parameter_target = random.randint(
+        settings.min_download_parameter_percent,
+        settings.max_download_parameter_percent,
+    )
+    use_parameter = random.random() * 100 < parameter_target
+    if use_parameter and selected_parameter is not None:
+        downloader_url = add_parameter_to_url(
+            canonical_url,
+            selected_parameter[0],
+            selected_parameter[1],
+        )
+
+    job_id = database.create_job(
+        user_id,
+        canonical_url,
+        time.time(),
+        parameter_url=downloader_url,
+    )
+    logger.info(
+        "[parameter-policy] job_id={} canonical_url={} downloader_url={} target_percent={}",
+        job_id,
+        canonical_url,
+        downloader_url,
+        parameter_target,
+    )
     position_row = database.connection.execute(
         """
         SELECT COUNT(*) AS position

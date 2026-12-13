@@ -80,6 +80,8 @@ The fields are loaded in `bot/config/settings.py`:
 | `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
 | `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Server retention time for downloaded files |
 | `PUBLIC_FILES_BASE_URL` | No; defaults to `http://127.0.0.1:8080` | Public or LAN base URL for downloadable `.m4b` links |
+| `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Minimum random share of downloads sent with a stored URL parameter |
+| `MAX_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `40` | Maximum random share of downloads sent with a stored URL parameter |
 | `ALLOWED_USER_IDS` | Yes | Comma-separated Telegram user IDs |
 | `DAILY_DOWNLOAD_LIMIT` | No; defaults to `3` | Maximum accepted jobs per user in a rolling 24-hour window |
 | `DOWNLOAD_INTERVAL_MIN_SECONDS` | No; defaults to `3600` | Minimum random interval between user downloads |

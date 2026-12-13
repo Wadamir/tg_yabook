@@ -55,6 +55,28 @@ class Database:
                 created_at REAL NOT NULL,
                 UNIQUE(telegram_charge_id)
             );
+
+            CREATE TABLE IF NOT EXISTS download_parameters (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                key TEXT NOT NULL,
+                value TEXT NOT NULL,
+                first_seen_at REAL NOT NULL,
+                last_seen_at REAL NOT NULL,
+                UNIQUE(key, value)
+            );
+
+            CREATE TABLE IF NOT EXISTS download_urls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                download_url TEXT NOT NULL UNIQUE,
+                file_path TEXT NOT NULL,
+                public_url TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                expires_at REAL NOT NULL,
+                last_user_id INTEGER
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_download_urls_expires
+            ON download_urls(expires_at);
             """
         )
         columns = {
@@ -64,6 +86,10 @@ class Database:
         if "progress_message_id" not in columns:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN progress_message_id INTEGER"
+            )
+        if "parameter_url" not in columns:
+            self.connection.execute(
+                "ALTER TABLE download_jobs ADD COLUMN parameter_url TEXT"
             )
         self.connection.commit()
 
@@ -75,6 +101,96 @@ class Database:
             WHERE id = ?
             """,
             (message_id, job_id),
+        )
+        self.connection.commit()
+
+    def save_download_parameters(
+        self,
+        parameters: dict[str, str],
+    ) -> None:
+        now = time.time()
+        for key, value in parameters.items():
+            self.connection.execute(
+                """
+                INSERT INTO download_parameters (
+                    key, value, first_seen_at, last_seen_at
+                )
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(key, value) DO UPDATE SET
+                    last_seen_at = excluded.last_seen_at
+                """,
+                (key, value, now, now),
+            )
+        self.connection.commit()
+
+    def get_random_parameter(self) -> tuple[str, str] | None:
+        row = self.connection.execute(
+            """
+            SELECT key, value
+            FROM download_parameters
+            ORDER BY RANDOM()
+            LIMIT 1
+            """
+        ).fetchone()
+        if row is None:
+            return None
+        return str(row["key"]), str(row["value"])
+
+    def get_active_download(self, download_url: str) -> sqlite3.Row | None:
+        now = time.time()
+        row = self.connection.execute(
+            """
+            SELECT *
+            FROM download_urls
+            WHERE download_url = ?
+              AND expires_at > ?
+            LIMIT 1
+            """,
+            (download_url, now),
+        ).fetchone()
+        if row is None:
+            return None
+        file_path = Path(str(row["file_path"]))
+        if not file_path.is_file():
+            self.connection.execute(
+                "DELETE FROM download_urls WHERE id = ?",
+                (row["id"],),
+            )
+            self.connection.commit()
+            return None
+        return row
+
+    def save_download_url(
+        self,
+        download_url: str,
+        file_path: str,
+        public_url: str,
+        retention_seconds: int,
+        last_user_id: int,
+    ) -> None:
+        now = time.time()
+        self.connection.execute(
+            """
+            INSERT INTO download_urls (
+                download_url, file_path, public_url,
+                created_at, expires_at, last_user_id
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(download_url) DO UPDATE SET
+                file_path = excluded.file_path,
+                public_url = excluded.public_url,
+                created_at = excluded.created_at,
+                expires_at = excluded.expires_at,
+                last_user_id = excluded.last_user_id
+            """,
+            (
+                download_url,
+                file_path,
+                public_url,
+                now,
+                now + retention_seconds,
+                last_user_id,
+            ),
         )
         self.connection.commit()
 
@@ -92,15 +208,21 @@ class Database:
         ).fetchone()
         return int(row["count"])
 
-    def create_job(self, user_id: int, url: str, available_at: float) -> int:
+    def create_job(
+        self,
+        user_id: int,
+        url: str,
+        available_at: float,
+        parameter_url: str | None = None,
+    ) -> int:
         cursor = self.connection.execute(
             """
             INSERT INTO download_jobs (
-                user_id, url, status, created_at, available_at
+                user_id, url, parameter_url, status, created_at, available_at
             )
-            VALUES (?, ?, 'queued', ?, ?)
+            VALUES (?, ?, ?, 'queued', ?, ?)
             """,
-            (user_id, url, time.time(), available_at),
+            (user_id, url, parameter_url or url, time.time(), available_at),
         )
         self.connection.commit()
         return int(cursor.lastrowid)
@@ -218,6 +340,13 @@ class Database:
             WHERE id = ? AND status IN ('completed', 'failed')
             """,
             (job_id,),
+        )
+        self.connection.commit()
+
+    def remove_download_url_by_file(self, file_path: str) -> None:
+        self.connection.execute(
+            "DELETE FROM download_urls WHERE file_path = ?",
+            (file_path,),
         )
         self.connection.commit()
 

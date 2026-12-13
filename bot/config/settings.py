@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     http_proxy: str = ""
     https_proxy: str = ""
     public_files_base_url: str = "http://127.0.0.1:8080"
+    min_download_parameter_percent: int = 20
+    max_download_parameter_percent: int = 40
 
     model_config = SettingsConfigDict(
         env_file=".env", 
@@ -32,6 +34,15 @@ class Settings(BaseSettings):
             raise ValueError("app_env must be one of: dev, test, prod")
         if self.file_retention_seconds < 0:
             raise ValueError("file_retention_seconds must not be negative")
+        if not 0 <= self.min_download_parameter_percent <= 100:
+            raise ValueError("min_download_parameter_percent must be between 0 and 100")
+        if not 0 <= self.max_download_parameter_percent <= 100:
+            raise ValueError("max_download_parameter_percent must be between 0 and 100")
+        if self.max_download_parameter_percent < self.min_download_parameter_percent:
+            raise ValueError(
+                "max_download_parameter_percent must be greater than or equal "
+                "to min_download_parameter_percent"
+            )
         if self.daily_download_limit < 1:
             raise ValueError("daily_download_limit must be at least 1")
         if self.download_interval_min_seconds < 3600:

@@ -151,7 +151,7 @@ async def download_worker(bot: Bot, database: Database) -> None:
         try:
             audiobook_path = await asyncio.to_thread(
                 YabookDownloaderService().download_book,
-                str(job["url"]),
+                str(job["parameter_url"] or job["url"]),
                 downloader_progress,
             )
             audiobook_path = Path(audiobook_path)
@@ -173,6 +173,13 @@ async def download_worker(bot: Bot, database: Database) -> None:
             retention_text = format_retention(language)
 
             database.mark_completed(int(job["id"]), str(audiobook_path))
+            database.save_download_url(
+                download_url=str(job["url"]),
+                file_path=str(audiobook_path),
+                public_url=download_url,
+                retention_seconds=settings.file_retention_seconds,
+                last_user_id=int(job["user_id"]),
+            )
             final_text = tr_user(
                 int(job["user_id"]),
                 "download_link_ready",
@@ -303,4 +310,5 @@ async def retention_worker(database: Database) -> None:
                 logger.exception("Could not remove expired file {}: {}", file_path, exc)
                 continue
             database.mark_expired(int(row["id"]))
+            database.remove_download_url_by_file(str(file_path))
         await asyncio.sleep(60)
