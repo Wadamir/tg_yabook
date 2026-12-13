@@ -1,5 +1,6 @@
 import time
 import threading
+import re
 from pathlib import Path
 
 import docker
@@ -33,9 +34,11 @@ class YabookDownloaderService:
             if path.is_file()
         }
         stage_started = time.perf_counter()
+        stage_started_ns = time.time_ns()
 
         client = docker.from_env()
         container = None
+        container_output = ""
         try:
             container_started = time.perf_counter()
             container = client.containers.run(
@@ -112,6 +115,15 @@ class YabookDownloaderService:
             if status_code != 0:
                 logs = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace").strip()
                 raise RuntimeError(logs or "The local downloader failed.")
+
+            container_output = container.logs(
+                stdout=True,
+                stderr=True,
+            ).decode("utf-8", errors="replace")
+            logger.info(
+                "[downloader] output tail=%s",
+                container_output[-2000:].replace("\n", " | "),
+            )
         except docker.errors.DockerException as exc:
             raise RuntimeError("Could not start the local downloader.") from exc
         finally:
@@ -119,13 +131,56 @@ class YabookDownloaderService:
                 container.remove(force=True)
             client.close()
 
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             candidates = [
                 path
                 for path in self.books_dir.rglob("*.m4b")
                 if path.is_file()
             ]
+
+            if candidates:
+                latest = max(
+                    candidates,
+                    key=lambda path: path.stat().st_mtime_ns,
+                )
+                elapsed = time.monotonic() - stage_started
+                if elapsed >= 5:
+                    logger.info(
+                        "[timing] stage=yabook_file_lookup "
+                        "duration_ms={:.0f} file={} result=latest-fallback",
+                        elapsed * 1000,
+                        latest,
+                    )
+                    return latest
+
+            absolute_matches = re.findall(
+                r"/[^\r\n]+\.m4b",
+                container_output,
+            )
+            for match in absolute_matches:
+                named_path = Path(match.strip().strip(" ,'\""))
+                if named_path.is_file():
+                    logger.info(
+                        "[timing] stage=yabook_file_lookup "
+                        "duration_ms={:.0f} file={} result=container-output",
+                        (time.perf_counter() - stage_started) * 1000,
+                        named_path,
+                    )
+                    return named_path
+
+            for match in re.findall(r"[^\r\n/'\"]+\.m4b", container_output):
+                filename = match.strip().strip(" ,'\"")
+                for candidate in candidates:
+                    if candidate.name == filename:
+                        logger.info(
+                            "[timing] stage=yabook_file_lookup "
+                            "duration_ms={:.0f} file={} result=container-output-name",
+                            (time.perf_counter() - stage_started) * 1000,
+                            candidate,
+                        )
+                        return candidate
+
             changed = [
                 path
                 for path in candidates
@@ -140,6 +195,25 @@ class YabookDownloaderService:
                     result_path,
                 )
                 return result_path
+
+            if candidates:
+                fresh_candidates = [
+                    path
+                    for path in candidates
+                    if path.stat().st_mtime_ns >= stage_started_ns
+                ]
+                if fresh_candidates:
+                    result_path = max(
+                        fresh_candidates,
+                        key=lambda path: path.stat().st_mtime_ns,
+                    )
+                    logger.info(
+                        "[timing] stage=yabook_file_lookup "
+                        "duration_ms={:.0f} file={} result=fresh",
+                        (time.perf_counter() - stage_started) * 1000,
+                        result_path,
+                    )
+                    return result_path
             time.sleep(1)
 
         raise FileNotFoundError("The downloaded .m4b book file was not found.")

@@ -181,12 +181,19 @@ async def download_worker(bot: Bot, database: Database) -> None:
             )
             if progress_message_id is not None:
                 delivery_started = time.perf_counter()
-                await bot.edit_message_text(
-                    chat_id=int(job["user_id"]),
-                    message_id=int(progress_message_id),
-                    text=final_text,
-                    disable_web_page_preview=True,
-                )
+                try:
+                    await bot.edit_message_text(
+                        chat_id=int(job["user_id"]),
+                        message_id=int(progress_message_id),
+                        text=final_text,
+                        disable_web_page_preview=True,
+                    )
+                except TelegramBadRequest:
+                    await bot.send_message(
+                        chat_id=int(job["user_id"]),
+                        text=final_text,
+                        disable_web_page_preview=True,
+                    )
                 logger.info(
                     "[timing] stage=telegram_delivery "
                     "duration_ms={:.0f} job_id={} user_id={} method=download_link result=success",
@@ -238,11 +245,17 @@ async def download_worker(bot: Bot, database: Database) -> None:
             try:
                 failed_text = tr_user(int(job["user_id"]), "failed_download")
                 if progress_message_id is not None:
-                    await bot.edit_message_text(
-                        chat_id=int(job["user_id"]),
-                        message_id=int(progress_message_id),
-                        text=failed_text,
-                    )
+                    try:
+                        await bot.edit_message_text(
+                            chat_id=int(job["user_id"]),
+                            message_id=int(progress_message_id),
+                            text=failed_text,
+                        )
+                    except TelegramBadRequest:
+                        await bot.send_message(
+                            chat_id=int(job["user_id"]),
+                            text=failed_text,
+                        )
                 else:
                     await bot.send_message(
                         chat_id=int(job["user_id"]),
