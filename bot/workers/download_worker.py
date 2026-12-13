@@ -11,7 +11,10 @@ from loguru import logger
 from bot.config.settings import settings
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
-from bot.services.downloader import YabookDownloaderService
+from bot.services.downloader import (
+    DownloaderLinkRecognitionError,
+    YabookDownloaderService,
+)
 
 
 def build_download_url(audiobook_path: Path) -> str:
@@ -245,6 +248,45 @@ async def download_worker(bot: Bot, database: Database) -> None:
                 job["user_id"],
                 exc,
             )
+            if isinstance(exc, DownloaderLinkRecognitionError):
+                database.mark_virtual_storyteller(job_id)
+                try:
+                    virtual_text = tr_user(
+                        user_id,
+                        "virtual_narrator",
+                    )
+                    if progress_message_id is not None:
+                        try:
+                            await bot.edit_message_text(
+                                chat_id=user_id,
+                                message_id=int(progress_message_id),
+                                text=virtual_text,
+                            )
+                        except TelegramBadRequest:
+                            await bot.send_message(
+                                chat_id=user_id,
+                                text=virtual_text,
+                            )
+                    else:
+                        await bot.send_message(
+                            chat_id=user_id,
+                            text=virtual_text,
+                        )
+                except Exception:
+                    logger.exception(
+                        "Could not notify user {} about virtual narrator",
+                        user_id,
+                    )
+                logger.info(
+                    "[timing] stage=job_total duration_ms={:.0f} "
+                    "job_id={} user_id={} result=virtual_storyteller",
+                    (time.perf_counter() - job_started) * 1000,
+                    job_id,
+                    user_id,
+                )
+                heartbeat_task.cancel()
+                await asyncio.gather(heartbeat_task, return_exceptions=True)
+                continue
             if audiobook_path is not None:
                 database.mark_delivery_failed(
                     int(job["id"]),

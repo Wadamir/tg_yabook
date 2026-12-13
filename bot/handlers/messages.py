@@ -21,7 +21,7 @@ from bot.utils.yandex_url import (
     canonicalize_yandex_url,
     extract_url_parameters,
     check_audio_url,
-    build_yandex_audio_candidates,
+    build_download_url_candidate,
     extract_yandex_slug,
 )
 from bot.admin.stats import (
@@ -177,21 +177,78 @@ async def handle_text(message: Message) -> None:
     user_id = message.from_user.id
     canonical_url = canonicalize_yandex_url(url)
     original_url = canonical_url
-    available_url: str | None = None
-    for candidate in build_yandex_audio_candidates(canonical_url):
-        logger.info(
-            "[audio-check] checking user_id={} url={}",
-            user_id,
-            candidate,
-        )
-        if await check_audio_url(candidate):
-            available_url = candidate
-            logger.info(
-                "[audio-check] available user_id={} url={}",
+    candidate_url, source_kind = build_download_url_candidate(canonical_url)
+
+    if source_kind == "audiobooks":
+        audiobooks_available = await check_audio_url(candidate_url)
+        if not audiobooks_available:
+            logger.warning(
+                "[audio-check] unavailable /audiobooks user_id={} url={}",
                 user_id,
-                candidate,
+                candidate_url,
             )
-            break
+            database.create_unavailable_job(
+                user_id=user_id,
+                url=original_url,
+                parameter_url=url,
+                slug=extract_yandex_slug(original_url),
+            )
+            await message.answer(tr_user(user_id, "no_audio_available"))
+            return
+        available_url = candidate_url
+    elif source_kind == "audio":
+        audio_available = await check_audio_url(
+            canonical_url,
+        )
+        if not audio_available:
+            logger.warning(
+                "[audio-check] unavailable /audio virtual narrator user_id={} url={}",
+                user_id,
+                canonical_url,
+            )
+            database.create_unavailable_job(
+                user_id=user_id,
+                url=original_url,
+                parameter_url=url,
+                slug=extract_yandex_slug(original_url),
+            )
+            await message.answer(tr_user(user_id, "no_audio_available"))
+            return
+
+        audiobooks_available = await check_audio_url(candidate_url)
+        if not audiobooks_available:
+            logger.info(
+                "[audio-check] virtual narrator user_id={} audio_url={} audiobooks_url={}",
+                user_id,
+                canonical_url,
+                candidate_url,
+            )
+            database.create_unavailable_job(
+                user_id=user_id,
+                url=original_url,
+                parameter_url=url,
+                slug=extract_yandex_slug(original_url),
+            )
+            await message.answer(tr_user(user_id, "virtual_narrator"))
+            return
+        available_url = candidate_url
+    else:
+        audiobooks_available = await check_audio_url(candidate_url)
+        if not audiobooks_available:
+            logger.warning(
+                "[audio-check] unavailable /books conversion user_id={} url={}",
+                user_id,
+                candidate_url,
+            )
+            database.create_unavailable_job(
+                user_id=user_id,
+                url=original_url,
+                parameter_url=url,
+                slug=extract_yandex_slug(original_url),
+            )
+            await message.answer(tr_user(user_id, "no_audio_available"))
+            return
+        available_url = candidate_url
 
     if available_url is None:
         logger.warning(

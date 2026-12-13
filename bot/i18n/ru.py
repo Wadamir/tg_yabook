@@ -66,6 +66,7 @@ TEXTS = {
 
     "unsupported_platform": "❌ Отправьте корректную ссылку Yandex Books.",
     "no_audio_available": "❌ Для этой ссылки Yandex Books аудиокнига недоступна.",
+    "virtual_narrator": "❌ Виртуальный рассказчик невозможно скачать.",
     "youtube_post_not_video": "❌ Это ссылка на публикацию YouTube, а не на видео.",
     "already_inflight": "⏳ Эта аудиокнига уже обрабатывается. Повторную загрузку я не запускаю.",
 

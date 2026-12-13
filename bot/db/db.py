@@ -361,6 +361,20 @@ class Database:
         )
         self.connection.commit()
 
+    def mark_virtual_storyteller(self, job_id: int) -> None:
+        self.connection.execute(
+            """
+            UPDATE download_jobs
+            SET status = 'virtual_storyteller',
+                completed_at = ?,
+                error = 'Virtual narrator cannot be downloaded',
+                file_path = NULL
+            WHERE id = ?
+            """,
+            (time.time(), job_id),
+        )
+        self.connection.commit()
+
     def mark_delivery_failed(self, job_id: int, error: str, file_path: str) -> None:
         self.connection.execute(
             """

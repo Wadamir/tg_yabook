@@ -57,6 +57,70 @@ def build_yandex_audio_candidates(url: str) -> list[str]:
     return [canonicalize_yandex_url(url)]
 
 
+def build_audio_and_audiobooks_urls(url: str) -> tuple[str, str]:
+    parts = urlsplit(canonicalize_yandex_url(url))
+    path = parts.path.rstrip("/")
+
+    slug = None
+    for prefix in ("/books/", "/audiobooks/", "/audio/"):
+        if path.startswith(prefix):
+            slug = path[len(prefix):].strip("/")
+            break
+    if slug is None:
+        return canonicalize_yandex_url(url), canonicalize_yandex_url(url)
+
+    audio_url = urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        f"/audio/{slug}",
+        "",
+        "",
+    ))
+    audiobooks_url = urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        f"/audiobooks/{slug}",
+        "",
+        "",
+    ))
+    return audio_url, audiobooks_url
+
+
+def build_download_url_candidate(url: str) -> tuple[str, str]:
+    parts = urlsplit(canonicalize_yandex_url(url))
+    path = parts.path.rstrip("/")
+
+    slug = None
+    source_kind = "unknown"
+    for prefix in ("/books/", "/audiobooks/", "/audio/"):
+        if path.startswith(prefix):
+            slug = path[len(prefix):].strip("/")
+            source_kind = prefix.strip("/")
+            break
+
+    if slug is None:
+        return canonicalize_yandex_url(url), source_kind
+
+    audiobooks_url = urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        f"/audiobooks/{slug}",
+        "",
+        "",
+    ))
+    audio_url = urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        f"/audio/{slug}",
+        "",
+        "",
+    ))
+    return (
+        audiobooks_url,
+        source_kind,
+    )
+
+
 def extract_url_parameters(url: str) -> dict[str, str]:
     parameters: dict[str, str] = {}
     for key, value in parse_qsl(urlsplit(url).query, keep_blank_values=True):

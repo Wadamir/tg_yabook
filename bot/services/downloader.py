@@ -11,6 +11,10 @@ from collections.abc import Callable
 from bot.config.settings import settings
 
 
+class DownloaderLinkRecognitionError(RuntimeError):
+    pass
+
+
 class YabookDownloaderService:
     def __init__(self):
         self.yabook_dir = Path(settings.yabook_dir)
@@ -133,7 +137,7 @@ class YabookDownloaderService:
             )
             lowered_output = container_output.lower()
             if any(marker in lowered_output for marker in recognition_error_markers):
-                raise RuntimeError(
+                raise DownloaderLinkRecognitionError(
                     "The Yandex URL was not recognized by the downloader."
                 )
         except DockerException as exc:
