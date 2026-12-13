@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 
 from aiogram import F, Router
 from aiogram.types import Message
+from loguru import logger
 
 from bot.config.settings import settings
 from bot.db.db import Database
@@ -60,6 +61,12 @@ async def handle_text(message: Message) -> None:
         return
 
     user_id = message.from_user.id
+    logger.info(
+        "[telegram-message] user_id={} chat_id={} text_length={}",
+        user_id,
+        message.chat.id,
+        len(message.text or ""),
+    )
     if not is_allowed(user_id):
         await message.answer(tr_user(user_id, "access_denied"))
         return
@@ -115,18 +122,21 @@ async def handle_text(message: Message) -> None:
         return
 
     if text == language_text:
+        logger.info("[telegram-menu] language request user_id={}", user_id)
         await message.answer(
             tr_user(user_id, "start_choose_language"),
             reply_markup=language_keyboard(),
         )
         return
     if text == help_text:
+        logger.info("[telegram-menu] help request user_id={}", user_id)
         await message.answer(
             tr_user(user_id, "help_text"),
             parse_mode="HTML",
         )
         return
     if text == donate_text:
+        logger.info("[telegram-menu] donate request user_id={}", user_id)
         await message.answer(
             tr_user(user_id, "donate_prompt"),
             reply_markup=donate_keyboard(user_id),
@@ -135,8 +145,15 @@ async def handle_text(message: Message) -> None:
 
     url = extract_yandex_books_url(message.text or "")
     if url is None:
+        logger.warning("[telegram-link] unsupported text user_id={} chat_id={}", user_id, message.chat.id)
         await message.answer(tr_user(user_id, "unsupported_platform"))
         return
+    logger.info(
+        "[telegram-link] valid Yandex Books link user_id={} chat_id={} url={}",
+        user_id,
+        message.chat.id,
+        url,
+    )
 
     if database is None:
         await message.answer(tr_user(user_id, "failed_download"))
@@ -145,6 +162,12 @@ async def handle_text(message: Message) -> None:
     user_id = message.from_user.id
     recent_jobs = database.count_recent_jobs(user_id, 86400)
     if recent_jobs >= settings.daily_download_limit:
+        logger.warning(
+            "[queue-limit] user_id={} daily_limit={} recent_jobs={}",
+            user_id,
+            settings.daily_download_limit,
+            recent_jobs,
+        )
         await message.answer(tr_user(user_id, "queue_full"))
         return
 
@@ -165,6 +188,13 @@ async def handle_text(message: Message) -> None:
         (job_id, job_id, job_id),
     ).fetchone()
     position = int(position_row["position"])
+    logger.info(
+        "[queue] job queued job_id={} user_id={} position={} url={}",
+        job_id,
+        user_id,
+        position,
+        url,
+    )
     await message.answer(
         tr_user(user_id, "queue")
         + f"\nPosition: {position}"

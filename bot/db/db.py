@@ -139,6 +139,20 @@ class Database:
         )
         self.connection.commit()
 
+    def mark_delivery_failed(self, job_id: int, error: str, file_path: str) -> None:
+        self.connection.execute(
+            """
+            UPDATE download_jobs
+            SET status = 'failed',
+                completed_at = ?,
+                error = ?,
+                file_path = ?
+            WHERE id = ?
+            """,
+            (time.time(), error[:1000], file_path, job_id),
+        )
+        self.connection.commit()
+
     def get_next_user_job(self, user_id: int) -> sqlite3.Row | None:
         return self.connection.execute(
             """
@@ -169,7 +183,7 @@ class Database:
             """
             SELECT id, file_path
             FROM download_jobs
-            WHERE status = 'completed'
+            WHERE status IN ('completed', 'failed')
               AND completed_at IS NOT NULL
               AND completed_at <= ?
               AND file_path IS NOT NULL
@@ -182,7 +196,7 @@ class Database:
             """
             UPDATE download_jobs
             SET status = 'expired'
-            WHERE id = ? AND status = 'completed'
+            WHERE id = ? AND status IN ('completed', 'failed')
             """,
             (job_id,),
         )

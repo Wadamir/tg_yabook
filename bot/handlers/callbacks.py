@@ -5,6 +5,7 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
+from loguru import logger
 
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
@@ -22,6 +23,11 @@ def configure_callbacks(db: Database) -> None:
 
 @router.callback_query(F.data.startswith("lang_"))
 async def set_language(callback: CallbackQuery) -> None:
+    logger.info(
+        "[telegram-callback] language user_id={} data={}",
+        callback.from_user.id,
+        callback.data,
+    )
     language = callback.data.removeprefix("lang_") if callback.data else ""
     if not is_supported_lang(language) or callback.from_user is None:
         await callback.answer()
@@ -49,6 +55,11 @@ INVOICE_OPTIONS = {
 
 @router.callback_query(F.data.startswith("donate_"))
 async def donate(callback: CallbackQuery) -> None:
+    logger.info(
+        "[telegram-callback] donate user_id={} data={}",
+        callback.from_user.id,
+        callback.data,
+    )
     if callback.data not in INVOICE_OPTIONS or callback.from_user is None:
         await callback.answer()
         return
@@ -67,6 +78,13 @@ async def donate(callback: CallbackQuery) -> None:
 
 @router.pre_checkout_query()
 async def pre_checkout(query: PreCheckoutQuery) -> None:
+    logger.info(
+        "[telegram-payment] pre-checkout user_id={} payload={} amount={} currency={}",
+        query.from_user.id,
+        query.invoice_payload,
+        query.total_amount,
+        query.currency,
+    )
     expected = INVOICE_OPTIONS.get(query.invoice_payload)
     valid = expected is not None and query.currency == "XTR" and query.total_amount == expected
     await query.answer(
@@ -80,6 +98,13 @@ async def successful_payment(message: Message) -> None:
     payment = message.successful_payment
     if payment is None or message.from_user is None:
         return
+    logger.info(
+        "[telegram-payment] successful user_id={} payload={} amount={} currency={}",
+        message.from_user.id,
+        payment.invoice_payload,
+        payment.total_amount,
+        payment.currency,
+    )
 
     expected = INVOICE_OPTIONS.get(payment.invoice_payload)
     if (

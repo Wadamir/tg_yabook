@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     app_debug: bool = True
     http_proxy: str = ""
     https_proxy: str = ""
+    telegram_document_limit_mb: int = 50
 
     model_config = SettingsConfigDict(
         env_file=".env", 
@@ -29,6 +30,8 @@ class Settings(BaseSettings):
     def validate_download_limits(self):
         if self.app_env not in {"dev", "test", "prod"}:
             raise ValueError("app_env must be one of: dev, test, prod")
+        if self.telegram_document_limit_mb < 1:
+            raise ValueError("telegram_document_limit_mb must be at least 1")
         if self.file_retention_seconds < 0:
             raise ValueError("file_retention_seconds must not be negative")
         if self.daily_download_limit < 1:

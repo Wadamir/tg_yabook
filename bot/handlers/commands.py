@@ -1,6 +1,7 @@
 from aiogram import Router
 from aiogram.filters import CommandStart
 from aiogram.types import Message
+from loguru import logger
 
 from bot.i18n.helpers import tr_user
 from bot.keyboards.main import language_keyboard, main_keyboard
@@ -22,6 +23,12 @@ async def start(message: Message) -> None:
         return
 
     user_id = message.from_user.id
+    logger.info(
+        "[telegram-command] /start user_id={} chat_id={} username={}",
+        user_id,
+        message.chat.id,
+        message.from_user.username or "",
+    )
     if database is not None:
         is_new = database.register_user(user_id)
     else:

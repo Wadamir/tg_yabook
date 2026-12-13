@@ -2,6 +2,7 @@ import time
 from pathlib import Path
 
 import docker
+from loguru import logger
 
 from bot.config.settings import settings
 
@@ -13,6 +14,12 @@ class YabookDownloaderService:
 
     def download_book(self, url: str) -> Path:
         """Run the local downloader container and return the downloaded M4B path."""
+        logger.info(
+            "[downloader-start] image={} yabook_dir={} url={}",
+            settings.yabook_image,
+            self.yabook_dir,
+            url,
+        )
         self.books_dir.mkdir(parents=True, exist_ok=True)
         before = {
             path.resolve(): path.stat().st_mtime_ns
@@ -35,8 +42,19 @@ class YabookDownloaderService:
                 detach=True,
                 remove=False,
             )
+            logger.info(
+                "[downloader-container] started container_id={} url={}",
+                container.short_id,
+                url,
+            )
             wait_result = container.wait(timeout=settings.download_timeout)
             status_code = wait_result.get("StatusCode", 1)
+            logger.info(
+                "[downloader-container] finished container_id={} status={} url={}",
+                container.short_id,
+                status_code,
+                url,
+            )
             if status_code != 0:
                 logs = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace").strip()
                 raise RuntimeError(logs or "The local downloader failed.")
