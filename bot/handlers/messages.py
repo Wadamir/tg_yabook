@@ -94,7 +94,7 @@ async def handle_text(message: Message) -> None:
     help_text = tr_user(user_id, "btn_help")
     donate_text = tr_user(user_id, "btn_donate")
     plan_text = tr_user(user_id, "btn_plan")
-    downloads_text = tr_user(user_id, "btn_downloads")
+    user_downloads_text = tr_user(user_id, "btn_user_downloads")
     admin_mode_text = tr_user(user_id, "btn_admin_mode")
     user_mode_text = tr_user(user_id, "btn_user_mode")
     stats_text = tr_user(user_id, "btn_stats")
@@ -197,7 +197,7 @@ async def handle_text(message: Message) -> None:
         )
         return
 
-    if text == downloads_text:
+    if text == user_downloads_text:
         if database is None:
             await message.answer(tr_user(user_id, "internal_error"))
             return

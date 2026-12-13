@@ -37,6 +37,7 @@ TEXTS = {
     "btn_stats": "📊 Статистика",
     "btn_users": "👥 Ҡулланыусылар",
     "btn_downloads": "📥 Күсереп алыуҙар",
+    "btn_user_downloads": "📥 Минең күсереп алыуҙар",
     "user_downloads_title": "📥 <b>Һеҙҙең күсереп алыуҙар</b>",
     "downloads_last_24h": "📊 <b>Һуңғы 24 сәғәттә тамамланғандар</b>",
     "downloads_queue": "⏳ <b>Өмөм сиратта</b>",

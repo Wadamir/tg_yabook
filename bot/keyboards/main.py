@@ -44,7 +44,7 @@ def main_keyboard(user_id: int, admin_mode: bool = False) -> ReplyKeyboardMarkup
             KeyboardButton(text=tr_user(user_id, "btn_plan")),
         ],
         [
-            KeyboardButton(text=tr_user(user_id, "btn_downloads")),
+            KeyboardButton(text=tr_user(user_id, "btn_user_downloads")),
         ],
     ]
     if is_admin(user_id):

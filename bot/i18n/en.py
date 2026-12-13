@@ -37,6 +37,7 @@ TEXTS = {
     "btn_stats": "📊 Stats",
     "btn_users": "👥 Users",
     "btn_downloads": "📥 Downloads",
+    "btn_user_downloads": "📥 My Downloads",
     "user_downloads_title": "📥 <b>Your downloads</b>",
     "downloads_last_24h": "📊 <b>Completed in the last 24 hours</b>",
     "downloads_queue": "⏳ <b>In the common queue</b>",

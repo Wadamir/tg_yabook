@@ -37,6 +37,7 @@ TEXTS = {
     "btn_stats": "📊 Статистика",
     "btn_users": "👥 Пользователи",
     "btn_downloads": "📥 Загрузки",
+    "btn_user_downloads": "📥 Мои загрузки",
     "user_downloads_title": "📥 <b>Ваши загрузки</b>",
     "downloads_last_24h": "📊 <b>Выполненные за последние 24 часа</b>",
     "downloads_queue": "⏳ <b>В общей очереди</b>",
