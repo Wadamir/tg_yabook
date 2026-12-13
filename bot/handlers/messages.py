@@ -252,29 +252,18 @@ async def handle_text(message: Message) -> None:
             return
         available_url = candidate_url
     else:
-        audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
         logger.info(
-            "[audio-check] /audiobooks result user_id={} url={} status={} final_url={}",
+            "[audio-check] /books link rejected user_id={} url={} reason=not_audiobook",
             user_id,
-            candidate_url,
-            audiobooks_status,
-            audiobooks_final,
+            original_url,
         )
-        if not audiobooks_available:
-            logger.warning(
-                "[audio-check] unavailable /books conversion user_id={} url={}",
-                user_id,
-                candidate_url,
-            )
-            database.create_unavailable_job(
-                user_id=user_id,
-                url=original_url,
-                parameter_url=url,
-                slug=extract_yandex_slug(original_url),
-            )
-            await message.answer(tr_user(user_id, "no_audio_available"))
-            return
-        available_url = candidate_url
+        database.create_not_audiobook_job(
+            user_id=user_id,
+            url=original_url,
+            slug=extract_yandex_slug(original_url),
+        )
+        await message.answer(tr_user(user_id, "not_audiobook_link"))
+        return
 
     if available_url is None:
         logger.warning(

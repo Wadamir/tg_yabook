@@ -308,6 +308,40 @@ class Database:
             )
         return lastrowid
 
+    def create_not_audiobook_job(
+        self,
+        user_id: int,
+        url: str,
+        slug: str | None = None,
+    ) -> int:
+        cursor = self.connection.execute(
+            """
+            INSERT INTO download_jobs (
+                user_id, url, parameter_url, slug, status,
+                created_at, completed_at, available_at, error
+            )
+            VALUES (?, ?, ?, ?, 'not_audiobook', ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                url,
+                url,
+                slug,
+                time.time(),
+                time.time(),
+                time.time(),
+                "This link is not an audiobook",
+            ),
+        )
+        self.connection.commit()
+        lastrowid = cursor.lastrowid
+        if lastrowid is None:
+            raise RuntimeError(
+                "Failed to create not-audiobook download job: "
+                "SQLite did not return an ID"
+            )
+        return lastrowid
+
     def next_job(self) -> sqlite3.Row | None:
         return self.connection.execute(
             """
