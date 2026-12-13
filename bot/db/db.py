@@ -1,6 +1,7 @@
 import sqlite3
 import time
 import threading
+import json
 from pathlib import Path
 
 
@@ -102,6 +103,31 @@ class Database:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN title TEXT"
             )
+        for column in (
+            "cover_url",
+            "description",
+            "author",
+            "rating",
+            "series",
+            "publisher",
+            "isbn",
+            "genres",
+            "year",
+            "duration",
+            "narrator",
+            "reviews",
+            "metadata_json",
+        ):
+            current_columns = {
+                row["name"]
+                for row in self.connection.execute(
+                    "PRAGMA table_info(download_jobs)"
+                ).fetchall()
+            }
+            if column not in current_columns:
+                self.connection.execute(
+                    f"ALTER TABLE download_jobs ADD COLUMN {column} TEXT"
+                )
         download_urls_columns = {
             row["name"]
             for row in self.connection.execute(
@@ -561,6 +587,67 @@ class Database:
         )
         self.connection.commit()
 
+    def set_job_metadata(
+        self,
+        job_id: int,
+        *,
+        title: str | None = None,
+        cover_url: str | None = None,
+        description: str | None = None,
+        author: str | None = None,
+        rating: str | None = None,
+        series: str | None = None,
+        publisher: str | None = None,
+        isbn: str | None = None,
+        genres: str | None = None,
+        year: str | None = None,
+        duration: str | None = None,
+        narrator: str | None = None,
+        reviews: str | None = None,
+        metadata: dict | None = None,
+    ) -> None:
+        updates: dict[str, str] = {}
+        if title is not None:
+            updates["title"] = title[:500]
+        if cover_url is not None:
+            updates["cover_url"] = cover_url[:2000]
+        if description is not None:
+            updates["description"] = description[:4000]
+        if author is not None:
+            updates["author"] = author[:500]
+        if rating is not None:
+            updates["rating"] = rating[:20]
+        if series is not None:
+            updates["series"] = series[:500]
+        if publisher is not None:
+            updates["publisher"] = publisher[:500]
+        if isbn is not None:
+            updates["isbn"] = isbn[:100]
+        if genres is not None:
+            updates["genres"] = genres[:1000]
+        if year is not None:
+            updates["year"] = year[:20]
+        if duration is not None:
+            updates["duration"] = duration[:100]
+        if narrator is not None:
+            updates["narrator"] = narrator[:500]
+        if reviews is not None:
+            updates["reviews"] = reviews[:10000]
+        if metadata is not None:
+            updates["metadata_json"] = json.dumps(
+                metadata,
+                ensure_ascii=False,
+            )[:20000]
+        if not updates:
+            return
+        assignments = ", ".join(f"{column} = ?" for column in updates)
+        values = list(updates.values()) + [job_id]
+        self.connection.execute(
+            f"UPDATE download_jobs SET {assignments} WHERE id = ?",
+            values,
+        )
+        self.connection.commit()
+
     def mark_failed(self, job_id: int, error: str) -> None:
         self.connection.execute(
             """
@@ -620,7 +707,10 @@ class Database:
         cutoff = time.time() - 86400
         return self.connection.execute(
             """
-            SELECT id, url, slug, title, status, file_path,
+            SELECT id, url, slug, title, cover_url, description,
+                   author, rating, series, publisher, isbn, genres,
+                   year, duration, narrator, reviews,
+                   status, file_path,
                    created_at, started_at, completed_at
             FROM download_jobs
             WHERE user_id = ?

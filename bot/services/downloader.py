@@ -48,12 +48,63 @@ class YabookDownloaderService:
         payload = asyncio.run(run_download())
         output = str(payload.get("output") or "")
         title: str | None = None
+        author: str | None = None
+        rating: str | None = None
+        description: str | None = None
+        cover_url: str | None = None
+        series: str | None = None
+        publisher: str | None = None
+        isbn: str | None = None
+        genres: str | None = None
+        year: str | None = None
+        duration: str | None = None
+        narrator: str | None = None
+        reviews: str | None = None
+        metadata = payload.get("metadata")
+        if isinstance(metadata, dict):
+            title = str(metadata.get("title") or title or "") or None
+            author = str(metadata.get("author") or "") or None
+            rating = str(metadata.get("rating") or "") or None
+            description = str(metadata.get("description") or "") or None
+            cover_url = str(metadata.get("cover_url") or "") or None
+            series = str(metadata.get("series") or "") or None
+            publisher = str(metadata.get("publisher") or "") or None
+            isbn = str(metadata.get("isbn") or "") or None
+            genres = str(metadata.get("genres") or "") or None
+            year = str(metadata.get("year") or "") or None
+            duration = str(metadata.get("duration") or "") or None
+            narrator = str(metadata.get("narrator") or "") or None
+            reviews = str(metadata.get("reviews") or "") or None
         for line in output.splitlines():
             line = line.strip()
             if "Загрузка книги:" in line:
                 title = line.split("Загрузка книги:", 1)[1].strip()
             elif "Загрузка аудиокниги:" in line:
                 title = line.split("Загрузка аудиокниги:", 1)[1].strip()
+            elif "Автор:" in line:
+                author = line.split("Автор:", 1)[1].strip()
+            elif "Рейтинг:" in line:
+                rating = line.split("Рейтинг:", 1)[1].strip()
+            elif "Описание:" in line:
+                description = line.split("Описание:", 1)[1].strip()
+            elif "Обложка:" in line:
+                cover_url = line.split("Обложка:", 1)[1].strip()
+            elif "Серия:" in line:
+                series = line.split("Серия:", 1)[1].strip()
+            elif "Издатель:" in line:
+                publisher = line.split("Издатель:", 1)[1].strip()
+            elif "ISBN:" in line:
+                isbn = line.split("ISBN:", 1)[1].strip()
+            elif "Жанры:" in line:
+                genres = line.split("Жанры:", 1)[1].strip()
+            elif "Год:" in line:
+                year = line.split("Год:", 1)[1].strip()
+            elif "Длительность:" in line:
+                duration = line.split("Длительность:", 1)[1].strip()
+            elif "Рассказчик:" in line:
+                narrator = line.split("Рассказчик:", 1)[1].strip()
+            elif "Отзывы:" in line:
+                reviews = line.split("Отзывы:", 1)[1].strip()
             if line and progress_callback is not None:
                 progress_callback(line)
 
@@ -81,4 +132,16 @@ class YabookDownloaderService:
                 "The downloaded .m4b book file was not found."
             )
         setattr(file_path, "__yabook_title__", title)
+        setattr(file_path, "__yabook_author__", author)
+        setattr(file_path, "__yabook_rating__", rating)
+        setattr(file_path, "__yabook_description__", description)
+        setattr(file_path, "__yabook_cover_url__", cover_url)
+        setattr(file_path, "__yabook_series__", series)
+        setattr(file_path, "__yabook_publisher__", publisher)
+        setattr(file_path, "__yabook_isbn__", isbn)
+        setattr(file_path, "__yabook_genres__", genres)
+        setattr(file_path, "__yabook_year__", year)
+        setattr(file_path, "__yabook_duration__", duration)
+        setattr(file_path, "__yabook_narrator__", narrator)
+        setattr(file_path, "__yabook_reviews__", reviews)
         return file_path

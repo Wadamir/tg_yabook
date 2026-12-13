@@ -217,9 +217,32 @@ async def handle_text(message: Message) -> None:
                 title = str(row["title"] or row["slug"] or "Unknown")
                 status_key = f"download_status_{str(row['status'])}"
                 status = tr_user(user_id, status_key)
-                lines.append(
-                    f"• <b>{escape(title)}</b> — <b>{escape(status)}</b>"
-                )
+                metadata = []
+                author = str(row["author"] or "").strip()
+                rating = str(row["rating"] or "").strip()
+                if author:
+                    metadata.append(author)
+                if rating:
+                    metadata.append(f"★ {rating}")
+                series = str(row["series"] or "").strip()
+                publisher = str(row["publisher"] or "").strip()
+                year = str(row["year"] or "").strip()
+                duration = str(row["duration"] or "").strip()
+                narrator = str(row["narrator"] or "").strip()
+                isbn = str(row["isbn"] or "").strip()
+                genres = str(row["genres"] or "").strip()
+                for extra in (series, publisher, year, duration, narrator, isbn, genres):
+                    if extra:
+                        metadata.append(extra)
+                suffix = f" ({', '.join(metadata)})" if metadata else ""
+                line = f"• <b>{escape(title)}</b>{escape(suffix)} — <b>{escape(status)}</b>"
+                cover_url = str(row["cover_url"] or "").strip()
+                if cover_url:
+                    line += f'\n  <a href="{escape(cover_url, quote=True)}">Обложка</a>'
+                description = str(row["description"] or "").strip()
+                if description:
+                    line += f"\n  <i>{escape(description[:300])}</i>"
+                lines.append(line)
 
         lines.extend([
             "",

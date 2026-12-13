@@ -173,8 +173,22 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
 
             database.mark_completed(int(job["id"]), str(audiobook_path))
             title = getattr(audiobook_path, "__yabook_title__", None)
-            if title:
-                database.set_job_title(job_id, str(title))
+            database.set_job_metadata(
+                job_id,
+                title=str(title) if title else None,
+                author=getattr(audiobook_path, "__yabook_author__", None),
+                rating=getattr(audiobook_path, "__yabook_rating__", None),
+                description=getattr(audiobook_path, "__yabook_description__", None),
+                cover_url=getattr(audiobook_path, "__yabook_cover_url__", None),
+                series=getattr(audiobook_path, "__yabook_series__", None),
+                publisher=getattr(audiobook_path, "__yabook_publisher__", None),
+                isbn=getattr(audiobook_path, "__yabook_isbn__", None),
+                genres=getattr(audiobook_path, "__yabook_genres__", None),
+                year=getattr(audiobook_path, "__yabook_year__", None),
+                duration=getattr(audiobook_path, "__yabook_duration__", None),
+                narrator=getattr(audiobook_path, "__yabook_narrator__", None),
+                reviews=getattr(audiobook_path, "__yabook_reviews__", None),
+            )
             database.save_download_url(
                 download_url=str(job["url"]),
                 slug=str(job["slug"]) if job["slug"] else None,
