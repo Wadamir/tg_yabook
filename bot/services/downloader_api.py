@@ -27,6 +27,29 @@ def downloader_log_dir() -> Path:
     return Path(settings.yabook_dir).resolve() / "logs" / "downloader"
 
 
+def update_live_downloader_log(url: str, stdout_output: str, stderr_output: str) -> Path | None:
+    if not settings.downloader_log_enabled:
+        return None
+    log_dir = downloader_log_dir()
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / "current.log"
+    log_path.write_text(
+        "\n".join([
+            f"url={url}",
+            f"updated_at={datetime.now().isoformat(timespec='seconds')}",
+            "",
+            "[stdout]",
+            stdout_output,
+            "",
+            "[stderr]",
+            stderr_output,
+        ]),
+        encoding="utf-8",
+        errors="replace",
+    )
+    return log_path
+
+
 def persist_downloader_log(
     url: str,
     status_code: int,
@@ -115,6 +138,7 @@ async def run_downloader_container_stream(
                     cancelled_downloader_containers.discard(container.id)
 
             processed_output = ""
+            stderr_output = ""
             with ThreadPoolExecutor(max_workers=1) as executor:
                 wait_future = executor.submit(
                     container.wait,
@@ -141,6 +165,19 @@ async def run_downloader_container_stream(
                             if event is not None:
                                 events.append(event)
                                 event_callback(event)
+                    try:
+                        stderr_output = container.logs(
+                            stdout=False,
+                            stderr=True,
+                            timestamps=False,
+                        ).decode("utf-8", errors="replace").strip()
+                    except Exception:
+                        pass
+                    update_live_downloader_log(
+                        url,
+                        "\n".join(output_lines),
+                        stderr_output,
+                    )
                     time.sleep(1)
 
                 try:
@@ -222,6 +259,12 @@ async def run_downloader_container_stream(
                     status_code,
                     oom_killed,
                 )
+            live_log = downloader_log_dir() / "current.log"
+            try:
+                if live_log.exists():
+                    live_log.unlink()
+            except OSError:
+                pass
             return status_code, output, events
         finally:
             if container is not None:

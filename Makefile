@@ -47,11 +47,11 @@ downloader-logs:
 		if [ -n "$$YABOOK_VALUE" ]; then LOG_DIR="$$YABOOK_VALUE/logs/downloader"; fi; \
 		if [ -n "$$LOG_OVERRIDE" ]; then LOG_DIR="$$LOG_OVERRIDE"; fi; \
 	fi; \
-	if [ ! -d "$$LOG_DIR" ] || [ -z "$$(find "$$LOG_DIR" -maxdepth 1 -type f -name '*.log' -print -quit)" ]; then \
+	if [ ! -d "$$LOG_DIR" ] || [ -z "$$(find "$$LOG_DIR" -maxdepth 1 -type f \( -name '*.log' -o -name 'current.log' \) -print -quit)" ]; then \
 		echo "No downloader logs found in $$LOG_DIR"; \
 		exit 1; \
 	fi; \
-	LATEST=$$(find "$$LOG_DIR" -maxdepth 1 -type f -name '*.log' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-); \
+	LATEST=$$(find "$$LOG_DIR" -maxdepth 1 -type f \( -name '*.log' -o -name 'current.log' \) -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-); \
 	echo "Latest downloader log: $$LATEST"; \
 	cat "$$LATEST"
 
