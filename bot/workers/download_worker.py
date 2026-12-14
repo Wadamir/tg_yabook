@@ -11,28 +11,15 @@ from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.services.file_server import build_signed_download_url
 from bot.services.downloader import (
+    DownloadResult,
     DownloaderLinkRecognitionError,
     YabookDownloaderService,
 )
+from bot.utils.formatting import format_retention
 
 
 def build_download_url(audiobook_path: Path) -> str:
     return build_signed_download_url(audiobook_path)
-
-
-def format_retention(language: str) -> str:
-    hours = settings.file_retention_seconds / 3600
-    if language == "ru":
-        if hours == 24:
-            return "24 часа"
-        if hours == 1:
-            return "1 час"
-        return f"{hours:g} часов"
-    if hours == 24:
-        return "24 hours"
-    if hours == 1:
-        return "1 hour"
-    return f"{hours:g} hours"
 
 
 async def _download_worker_loop(bot: Bot, database: Database) -> None:
@@ -51,6 +38,13 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
 
         if not database.mark_processing(int(job["id"])):
             continue
+        retry_count = int(job["retry_count"] or 0) + 1
+        if retry_count > settings.worker_max_attempts:
+            database.mark_failed(
+                int(job["id"]),
+                "Maximum retry attempts exceeded",
+            )
+            continue
         job_id = int(job["id"])
         user_id = int(job["user_id"])
         job_url = str(job["url"])
@@ -67,6 +61,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             job_url,
         )
 
+        download_result: DownloadResult | None = None
         audiobook_path: Path | None = None
         progress_message_id = job["progress_message_id"]
         progress_text = tr_user(int(job["user_id"]), "reading_info")
@@ -75,7 +70,9 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         progress_status = "reading_info"
         before_files = {
             path.resolve()
-            for path in (Path(settings.yabook_dir) / "MyBooks").rglob("*.m4b")
+            for path in (
+                Path(settings.yabook_dir) / settings.yabook_books_dir_name
+            ).rglob("*.m4b")
             if path.is_file()
         }
 
@@ -107,7 +104,10 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 variant = tr_user(user_id, variant_key)
                 size_text = ""
                 candidates = list(
-                    (Path(settings.yabook_dir) / "MyBooks").rglob("*.m4b")
+                    (
+                        Path(settings.yabook_dir)
+                        / settings.yabook_books_dir_name
+                    ).rglob("*.m4b")
                 )
                 if candidates:
                     latest = max(
@@ -133,27 +133,26 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         heartbeat_task = asyncio.create_task(heartbeat())
         await edit_progress(progress_text)
 
-        def downloader_progress(line: str) -> None:
+        def downloader_progress(*_: str) -> None:
             nonlocal progress_status
-            lowered = line.lower()
-            if "скачивание глав" in lowered or "downloading chapters" in lowered:
-                progress_status = "downloading_chapters"
-            elif "объединение глав" in lowered or "merging" in lowered:
-                progress_status = "merging_audiobook"
-            elif "определён тип" in lowered or "качество аудио" in lowered:
-                progress_status = "reading_info"
-            else:
-                return
+            progress_status = "reading_info"
             text = tr_user(user_id, progress_status)
             asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
         try:
-            audiobook_path = await asyncio.to_thread(
+            download_result = await asyncio.to_thread(
                 YabookDownloaderService().download_book,
                 str(job["parameter_url"] or job["url"]),
                 downloader_progress,
             )
-            audiobook_path = Path(audiobook_path)
+            audiobook_path = download_result.file_path
+            progress_code = download_result.progress_code
+            if progress_code in {
+                "downloading_chapters",
+                "merging_audiobook",
+                "reading_info",
+            }:
+                progress_status = str(progress_code)
             file_size = audiobook_path.stat().st_size
             logger.info(
                 "[timing] stage=yabook_download "
@@ -169,26 +168,29 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
 
             download_url = build_download_url(audiobook_path)
             language = database.get_user_language(int(job["user_id"])) or "en"
-            retention_text = format_retention(language)
+            retention_text = format_retention(
+                language,
+                settings.file_retention_seconds,
+                tr_user,
+            )
 
             database.mark_completed(int(job["id"]), str(audiobook_path))
-            title = getattr(audiobook_path, "__yabook_title__", None)
             database.set_job_metadata(
                 job_id,
-                title=str(title) if title else None,
-                author=getattr(audiobook_path, "__yabook_author__", None),
-                rating=getattr(audiobook_path, "__yabook_rating__", None),
-                description=getattr(audiobook_path, "__yabook_description__", None),
-                cover_url=getattr(audiobook_path, "__yabook_cover_url__", None),
-                series=getattr(audiobook_path, "__yabook_series__", None),
-                publisher=getattr(audiobook_path, "__yabook_publisher__", None),
-                isbn=getattr(audiobook_path, "__yabook_isbn__", None),
-                genres=getattr(audiobook_path, "__yabook_genres__", None),
-                year=getattr(audiobook_path, "__yabook_year__", None),
-                duration=getattr(audiobook_path, "__yabook_duration__", None),
-                narrator=getattr(audiobook_path, "__yabook_narrator__", None),
-                reviews=getattr(audiobook_path, "__yabook_reviews__", None),
-                metadata=getattr(audiobook_path, "__yabook_metadata__", None),
+                title=download_result.title,
+                author=download_result.author,
+                rating=download_result.rating,
+                description=download_result.description,
+                cover_url=download_result.cover_url,
+                series=download_result.series,
+                publisher=download_result.publisher,
+                isbn=download_result.isbn,
+                genres=download_result.genres,
+                year=download_result.year,
+                duration=download_result.duration,
+                narrator=download_result.narrator,
+                reviews=download_result.reviews,
+                metadata=download_result.metadata,
             )
             database.save_download_url(
                 download_url=str(job["url"]),
@@ -351,7 +353,9 @@ async def download_worker(bot: Bot, database: Database) -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            reset_count = database.reset_processing_jobs()
+            reset_count = database.reset_processing_jobs(
+                settings.worker_max_attempts,
+            )
             logger.exception(
                 "[worker] unexpected worker error; reset {} processing jobs and restart: {}",
                 reset_count,

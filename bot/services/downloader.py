@@ -1,6 +1,7 @@
 import asyncio
 from pathlib import Path
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import aiohttp
 from loguru import logger
@@ -12,16 +13,36 @@ class DownloaderLinkRecognitionError(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class DownloadResult:
+    file_path: Path
+    progress_code: str = "reading_info"
+    title: str | None = None
+    author: str | None = None
+    rating: str | None = None
+    description: str | None = None
+    cover_url: str | None = None
+    series: str | None = None
+    publisher: str | None = None
+    isbn: str | None = None
+    genres: str | None = None
+    year: str | None = None
+    duration: str | None = None
+    narrator: str | None = None
+    reviews: str | None = None
+    metadata: dict | None = None
+
+
 class YabookDownloaderService:
     def __init__(self):
         self.yabook_dir = Path(settings.yabook_dir)
-        self.books_dir = self.yabook_dir / "MyBooks"
+        self.books_dir = self.yabook_dir / settings.yabook_books_dir_name
 
     def download_book(
         self,
         url: str,
         progress_callback: Callable[[str], None] | None = None,
-    ) -> Path:
+    ) -> DownloadResult:
         """Run the downloader sidecar and return the downloaded M4B path."""
         logger.info(
             "[downloader-start] image={} yabook_dir={} url={}",
@@ -37,6 +58,9 @@ class YabookDownloaderService:
                 async with session.post(
                     f"{settings.downloader_url.rstrip('/')}/download",
                     json={"url": url},
+                    headers={
+                        "Authorization": f"Bearer {settings.downloader_api_token}",
+                    },
                 ) as response:
                     payload = await response.json()
                     if response.status != 200:
@@ -47,6 +71,7 @@ class YabookDownloaderService:
 
         payload = asyncio.run(run_download())
         output = str(payload.get("output") or "")
+        progress_code = str(payload.get("progress_code") or "reading_info")
         title: str | None = None
         author: str | None = None
         rating: str | None = None
@@ -88,24 +113,27 @@ class YabookDownloaderService:
             file_path.relative_to(self.books_dir.resolve())
         except (ValueError, RuntimeError):
             raise FileNotFoundError(
-                "Downloader returned a file outside MyBooks."
+                "Downloader returned a file outside the configured books directory."
             )
         if not file_path.is_file():
             raise FileNotFoundError(
                 "The downloaded .m4b book file was not found."
             )
-        setattr(file_path, "__yabook_title__", title)
-        setattr(file_path, "__yabook_author__", author)
-        setattr(file_path, "__yabook_rating__", rating)
-        setattr(file_path, "__yabook_description__", description)
-        setattr(file_path, "__yabook_cover_url__", cover_url)
-        setattr(file_path, "__yabook_series__", series)
-        setattr(file_path, "__yabook_publisher__", publisher)
-        setattr(file_path, "__yabook_isbn__", isbn)
-        setattr(file_path, "__yabook_genres__", genres)
-        setattr(file_path, "__yabook_year__", year)
-        setattr(file_path, "__yabook_duration__", duration)
-        setattr(file_path, "__yabook_narrator__", narrator)
-        setattr(file_path, "__yabook_reviews__", reviews)
-        setattr(file_path, "__yabook_metadata__", metadata_json)
-        return file_path
+        return DownloadResult(
+            file_path=file_path,
+            progress_code=progress_code,
+            title=title,
+            author=author,
+            rating=rating,
+            description=description,
+            cover_url=cover_url,
+            series=series,
+            publisher=publisher,
+            isbn=isbn,
+            genres=genres,
+            year=year,
+            duration=duration,
+            narrator=narrator,
+            reviews=reviews,
+            metadata=metadata_json,
+        )

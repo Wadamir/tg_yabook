@@ -18,7 +18,7 @@ TEXTS = {
         "because of Yandex requirements."
     ),
     "access_denied": "🚫 You are not allowed to use this bot.",
-    "queue_full": "🚫 Your limit for the common download queue for the next 24 hours is reached. Please try again later.",
+    "queue_full": "🚫 Your limit in the common queue is reached. Please try again in <b>{reset_in}</b>.",
     "reading_info": "🔍 Reading audiobook information…",
     "downloading_chapters": "⬇️ Downloading audiobook chapters...",
     "merging_audiobook": "🧩 Merging chapters into M4B...",
@@ -43,6 +43,7 @@ TEXTS = {
     "downloads_queue": "⏳ <b>In the common queue</b>",
     "downloads_empty": "No downloads yet.",
     "downloads_queue_empty": "The queue is empty.",
+    "cover_label": "Cover",
     "download_status_completed": "Completed",
     "download_status_failed": "Failed",
     "download_status_unavailable": "Unavailable",
@@ -86,6 +87,10 @@ TEXTS = {
         "✅ Your audiobook is ready:\n{url}\n\n"
         "🔗 The download link will be available for {retention}."
     ),
+    "retention_1_hour": "1 hour",
+    "retention_24_hours": "24 hours",
+    "retention_hours": "{hours} hours",
+    "duration_hours_minutes": "{hours} h {minutes} min",
 
     "unsupported_platform": "❌ Please send a valid Yandex Books link.",
     "no_audio_available": "❌ No audiobook is available for this Yandex Books link.",

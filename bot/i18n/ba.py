@@ -18,7 +18,7 @@ TEXTS = {
         "күсереп алыуҙы сикләргә мәжбүрбеҙ."
     ),
     "access_denied": "🚫 Һеҙгә был ботты ҡулланырға рөхсәт бирелмәй.",
-    "queue_full": "🚫 Сираттағы башҡарыу лимитығыҙ 24 сәғәт өсөн тулған. Һуңыраҡ ҡабатлап ҡарағыҙ.",
+    "queue_full": "🚫 Уме общә сират лимитығыҙ тулған. <b>{reset_in}</b> һуң ҡабатлап ҡарағыҙ.",
     "reading_info": "🔍 Китап тураһында мәғлүмәт алыу…",
     "downloading_chapters": "⬇️ Аудиокитаптың бүлектәрен күсереп алам...",
     "merging_audiobook": "🧩 Бүлектәрҙе M4B форматында берләштерәм...",
@@ -43,6 +43,7 @@ TEXTS = {
     "downloads_queue": "⏳ <b>Өмөм сиратта</b>",
     "downloads_empty": "Күсереп алыуҙар әлегә юҡ.",
     "downloads_queue_empty": "Сират буш.",
+    "cover_label": "Ҡапҡас",
     "download_status_completed": "Тамамланды",
     "download_status_failed": "Хата",
     "download_status_unavailable": "Мөмкин түгел",
@@ -86,6 +87,10 @@ TEXTS = {
         "✅ Аудиокитап әҙер:\n{url}\n\n"
         "🔗 Күсереп алыу һылтанмаһы {retention} буйына дейенә эшләй."
     ),
+    "retention_1_hour": "1 сәғәт",
+    "retention_24_hours": "24 сәғәт",
+    "retention_hours": "{hours} сәғәт",
+    "duration_hours_minutes": "{hours} сәғ {minutes} минут",
 
     "unsupported_platform": "❌ Yandex Booksтың дөрөҫ һылтанмаһын ебәрегеҙ.",
     "no_audio_available": "❌ Был Yandex Books һылтанмаһында аудиоверсия юҡ.",

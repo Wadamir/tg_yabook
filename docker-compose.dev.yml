@@ -13,6 +13,9 @@ services:
     depends_on:
       - downloader
     command: python -m bot.main
+    mem_limit: 512m
+    cpus: 0.50
+    pids_limit: 128
 
   downloader:
     build: .
@@ -26,4 +29,7 @@ services:
       - /opt/yabook:/opt/yabook
     expose:
       - "8081"
+    mem_limit: ${DOWNLOADER_MEMORY_LIMIT:-2g}
+    cpus: 1.50
+    pids_limit: ${DOWNLOADER_PIDS_LIMIT:-128}
     restart: unless-stopped

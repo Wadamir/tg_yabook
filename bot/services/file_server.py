@@ -21,7 +21,9 @@ def _sign(relative_path: str, expires_at: int) -> str:
 
 
 def build_signed_download_url(file_path: Path) -> str:
-    books_dir = (Path(settings.yabook_dir) / "MyBooks").resolve()
+    books_dir = (
+        Path(settings.yabook_dir) / settings.yabook_books_dir_name
+    ).resolve()
     relative_path = file_path.resolve().relative_to(books_dir)
     encoded_path = quote(relative_path.as_posix(), safe="/")
     expires_at = int(time.time()) + settings.file_retention_seconds
@@ -48,7 +50,9 @@ async def serve_file(request: web.Request) -> web.FileResponse:
     if not hmac.compare_digest(token, expected):
         raise web.HTTPForbidden
 
-    books_dir = (Path(settings.yabook_dir) / "MyBooks").resolve()
+    books_dir = (
+        Path(settings.yabook_dir) / settings.yabook_books_dir_name
+    ).resolve()
     file_path = (books_dir / relative_path).resolve()
     try:
         file_path.relative_to(books_dir)

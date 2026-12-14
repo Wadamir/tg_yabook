@@ -27,6 +27,7 @@ class Database:
                 user_id INTEGER NOT NULL,
                 url TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'queued',
+                retry_count INTEGER NOT NULL DEFAULT 0,
                 file_path TEXT,
                 created_at REAL NOT NULL,
                 started_at REAL,
@@ -117,6 +118,10 @@ class Database:
         if "slug" not in columns:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN slug TEXT"
+            )
+        if "retry_count" not in columns:
+            self.connection.execute(
+                "ALTER TABLE download_jobs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0"
             )
         if "title" not in columns:
             self.connection.execute(
@@ -558,13 +563,24 @@ class Database:
             (time.time(),),
         ).fetchone()
 
-    def reset_processing_jobs(self) -> int:
+    def reset_processing_jobs(self, max_attempts: int = 3) -> int:
         cursor = self.connection.execute(
             """
             UPDATE download_jobs
-            SET status = 'queued', started_at = NULL
+            SET status =
+                    CASE
+                        WHEN retry_count >= ? THEN 'failed'
+                        ELSE 'queued'
+                    END,
+                error =
+                    CASE
+                        WHEN retry_count >= ? THEN 'Maximum retry attempts exceeded'
+                        ELSE error
+                    END,
+                started_at = NULL
             WHERE status = 'processing'
             """,
+            (max_attempts, max_attempts),
         )
         self.connection.commit()
         return cursor.rowcount
@@ -573,7 +589,9 @@ class Database:
         cursor = self.connection.execute(
             """
             UPDATE download_jobs
-            SET status = 'processing', started_at = ?
+            SET status = 'processing',
+                started_at = ?,
+                retry_count = retry_count + 1
             WHERE id = ? AND status = 'queued'
             """,
             (time.time(), job_id),

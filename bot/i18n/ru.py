@@ -18,7 +18,7 @@ TEXTS = {
         "из-за требований Яндекс."
     ),
     "access_denied": "🚫 Вам запрещено использовать этого бота.",
-    "queue_full": "🚫 Ваш лимит в общей очереди на ближайшие 24 часа исчерпан. Попробуйте позже.",
+    "queue_full": "🚫 Ваш лимит в общей очереди исчерпан. Попробуйте через <b>{reset_in}</b>.",
     "reading_info": "🔍 Получаю информацию о книге…",
     "downloading_chapters": "⬇️ Скачиваю главы аудиокниги...",
     "merging_audiobook": "🧩 Объединяю главы в M4B...",
@@ -43,6 +43,7 @@ TEXTS = {
     "downloads_queue": "⏳ <b>В общей очереди</b>",
     "downloads_empty": "Загрузок пока нет.",
     "downloads_queue_empty": "Очередь пуста.",
+    "cover_label": "Обложка",
     "download_status_completed": "Завершено",
     "download_status_failed": "Ошибка",
     "download_status_unavailable": "Недоступно",
@@ -86,6 +87,10 @@ TEXTS = {
         "✅ Аудиокнига готова:\n{url}\n\n"
         "🔗 Ссылка для скачивания будет доступна в течение {retention}."
     ),
+    "retention_1_hour": "1 час",
+    "retention_24_hours": "24 часа",
+    "retention_hours": "{hours} часов",
+    "duration_hours_minutes": "{hours} ч {minutes} мин",
 
     "unsupported_platform": "❌ Отправьте корректную ссылку Yandex Books.",
     "no_audio_available": "❌ Для этой ссылки Yandex Books аудиокнига недоступна.",

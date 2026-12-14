@@ -57,15 +57,15 @@ async def verify_downloader_service() -> None:
 
 def verify_local_dependencies() -> None:
     yabook_dir = Path(settings.yabook_dir)
-    mybooks_dir = yabook_dir / "MyBooks"
+    mybooks_dir = yabook_dir / settings.yabook_books_dir_name
     mybooks_dir.mkdir(parents=True, exist_ok=True)
 
     if not mybooks_dir.is_dir():
         raise StartupCheckError(
-            f"MyBooks directory is not accessible: {mybooks_dir}"
+            f"Configured books directory is not accessible: {mybooks_dir}"
         )
     logger.info(
-        "Yabook startup check: MyBooks directory={} [success]",
+        "Yabook startup check: books directory={} [success]",
         mybooks_dir,
     )
 

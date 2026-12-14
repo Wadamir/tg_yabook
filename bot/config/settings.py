@@ -4,6 +4,7 @@ from pydantic import model_validator
 class Settings(BaseSettings):
     bot_token: str
     yabook_dir: str = "/opt/yabook"
+    yabook_books_dir_name: str = "MyBooks"
     yabook_image: str = "yabook_img"
     download_timeout: int = 3600
     file_retention_seconds: int = 86400
@@ -24,6 +25,13 @@ class Settings(BaseSettings):
     min_download_parameter_percent: int = 20
     max_download_parameter_percent: int = 40
     download_parameter_keys: str = "utm_place,utm_source,utm_medium,utm_campaign"
+    worker_max_attempts: int = 3
+    downloader_api_token: str = ""
+    downloader_max_parallel: int = 1
+    downloader_memory_limit: str = "2g"
+    downloader_cpu_quota: int = 150000
+    downloader_cpu_period: int = 100000
+    downloader_pids_limit: int = 128
 
     model_config = SettingsConfigDict(
         env_file=".env", 
@@ -33,6 +41,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_download_limits(self):
+        if self.app_env == "prod" and not self.downloader_api_token:
+            raise ValueError("downloader_api_token must be configured in production")
+        if self.downloader_max_parallel < 1:
+            raise ValueError("downloader_max_parallel must be at least 1")
         if self.app_env == "prod" and (
             not self.file_server_secret
             or self.file_server_secret == "change-me-in-production"

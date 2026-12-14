@@ -25,6 +25,7 @@ from bot.utils.yandex_url import (
     build_download_url_candidate,
     extract_yandex_slug,
 )
+from bot.utils.formatting import format_duration
 from bot.admin.stats import (
     build_admin_stats_text,
     build_downloads_stats_text,
@@ -42,6 +43,17 @@ admin_modes: set[int] = set()
 def configure_database(db: Database) -> None:
     global database
     database = db
+
+
+def send_queue_full_message(database: Database, user_id: int) -> str:
+    reset_seconds = database.get_recent_limit_reset_seconds(user_id, 86400)
+    language = database.get_user_language(user_id) or "en"
+    reset_text = format_duration(language, reset_seconds, tr_user)
+    return tr_user(
+        user_id,
+        "queue_full",
+        reset_in=reset_text,
+    )
 
 
 def is_allowed(user_id: int) -> bool:
@@ -171,15 +183,12 @@ async def handle_text(message: Message) -> None:
         used = database.count_recent_jobs(user_id, 86400)
         limit = settings.daily_download_limit
         reset_seconds = database.get_recent_limit_reset_seconds(user_id, 86400)
-        reset_hours, reset_remainder = divmod(reset_seconds, 3600)
-        reset_minutes = reset_remainder // 60
         language = database.get_user_language(user_id) or "en"
-        if language == "ru":
-            reset_text = f"{reset_hours} ч {reset_minutes} мин"
-        elif language == "ba":
-            reset_text = f"{reset_hours} сәғ {reset_minutes} минут"
-        else:
-            reset_text = f"{reset_hours} h {reset_minutes} min"
+        reset_text = format_duration(
+            language,
+            reset_seconds,
+            tr_user,
+        )
         plan_name = tr_user(user_id, "plan_info_name")
         text_answer = tr_user(
             user_id,
@@ -238,7 +247,10 @@ async def handle_text(message: Message) -> None:
                 line = f"• <b>{escape(title)}</b>{escape(suffix)} — <b>{escape(status)}</b>"
                 cover_url = str(row["cover_url"] or "").strip()
                 if cover_url:
-                    line += f'\n  <a href="{escape(cover_url, quote=True)}">Обложка</a>'
+                    line += (
+                        f'\n  <a href="{escape(cover_url, quote=True)}">'
+                        f'{escape(tr_user(user_id, "cover_label"))}</a>'
+                    )
                 description = str(row["description"] or "").strip()
                 if description:
                     line += f"\n  <i>{escape(description[:300])}</i>"
@@ -259,12 +271,15 @@ async def handle_text(message: Message) -> None:
                     0,
                     int(float(row["available_at"]) - time.time()),
                 )
-                wait_hours, wait_remainder = divmod(wait_seconds, 3600)
-                wait_minutes = wait_remainder // 60
+                wait_text = format_duration(
+                    database.get_user_language(user_id) or "en",
+                    wait_seconds,
+                    tr_user,
+                )
                 lines.append(
                     f"{index}. <b>{escape(title)}</b> — "
                     f"<b>{escape(status)}</b>, "
-                    f"<b>{wait_hours}h {wait_minutes}m</b>"
+                    f"<b>{escape(wait_text)}</b>"
                 )
 
         await message.answer(
@@ -408,7 +423,10 @@ async def handle_text(message: Message) -> None:
             settings.daily_download_limit,
             recent_jobs,
         )
-        await message.answer(tr_user(user_id, "queue_full"))
+        await message.answer(
+            send_queue_full_message(database, user_id),
+            parse_mode="HTML",
+        )
         return
 
     inflight = (
@@ -435,7 +453,10 @@ async def handle_text(message: Message) -> None:
             daily_limit=settings.daily_download_limit,
         )
         if cached_job_id is None:
-            await message.answer(tr_user(user_id, "queue_full"))
+            await message.answer(
+                send_queue_full_message(database, user_id),
+                parse_mode="HTML",
+            )
             return
         language = database.get_user_language(user_id) or "en"
         remaining_seconds = max(
@@ -511,7 +532,10 @@ async def handle_text(message: Message) -> None:
         daily_limit=settings.daily_download_limit,
     )
     if job_id is None:
-        await message.answer(tr_user(user_id, "queue_full"))
+        await message.answer(
+            send_queue_full_message(database, user_id),
+            parse_mode="HTML",
+        )
         return
     logger.info(
         "[parameter-policy] job_id={} canonical_url={} downloader_url={} target_percent={}",
