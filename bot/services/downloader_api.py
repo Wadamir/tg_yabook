@@ -105,6 +105,8 @@ async def run_downloader_container_stream(
         output_lines: list[str] = []
         events: list[dict] = []
         try:
+            books_dir = yabook_dir / settings.yabook_books_dir_name
+            books_dir.mkdir(parents=True, exist_ok=True)
             container = client.containers.run(
                 settings.yabook_image,
                 command=["--json-events", "--min_bitrate", url],
@@ -112,10 +114,11 @@ async def run_downloader_container_stream(
                     "YABOOK_AUTH_TOKEN": settings.yabook_auth_token,
                     "YABOOK_JSON_EVENTS": "1",
                     "YABOOK_LANG": "en",
+                    "YABOOK_DOWNLOAD_DIR": "/app/MyBooks",
                 },
                 volumes={
-                    str(yabook_dir): {
-                        "bind": "/app",
+                    str(books_dir): {
+                        "bind": "/app/MyBooks",
                         "mode": "rw",
                     }
                 },
@@ -280,6 +283,8 @@ async def run_downloader_metadata_container(
         container = None
         metadata: dict | None = None
         try:
+            books_dir = yabook_dir / settings.yabook_books_dir_name
+            books_dir.mkdir(parents=True, exist_ok=True)
             container = client.containers.run(
                 settings.yabook_image,
                 command=["--json-events", "--metadata-only", url],
@@ -287,10 +292,11 @@ async def run_downloader_metadata_container(
                     "YABOOK_AUTH_TOKEN": settings.yabook_auth_token,
                     "YABOOK_JSON_EVENTS": "1",
                     "YABOOK_LANG": "en",
+                    "YABOOK_DOWNLOAD_DIR": "/app/MyBooks",
                 },
                 volumes={
-                    str(yabook_dir): {
-                        "bind": "/app",
+                    str(books_dir): {
+                        "bind": "/app/MyBooks",
                         "mode": "rw",
                     }
                 },
