@@ -6,7 +6,7 @@ from loguru import logger
 from bot.i18n.helpers import tr_user
 from bot.keyboards.main import language_keyboard, main_keyboard
 from bot.db.db import Database
-from bot.config.settings import settings
+from bot.utils.access import is_allowed_user
 
 router = Router(name="commands")
 database: Database | None = None
@@ -17,20 +17,6 @@ def configure_commands(db: Database) -> None:
     database = db
 
 
-def is_allowed(user_id: int) -> bool:
-    if str(user_id).strip() in {
-        value.strip()
-        for value in settings.bot_admin_id.replace(",", " ").split()
-        if value.strip()
-    }:
-        return True
-    return str(user_id).strip() in {
-        value.strip()
-        for value in settings.allowed_user_ids.replace(",", " ").split()
-        if value.strip()
-    }
-
-
 @router.message(CommandStart())
 async def start(message: Message) -> None:
     if message.from_user is None:
@@ -39,7 +25,7 @@ async def start(message: Message) -> None:
         return
 
     user_id = message.from_user.id
-    if not is_allowed(user_id):
+    if not is_allowed_user(user_id):
         await message.answer(tr_user(user_id, "access_denied"))
         return
     logger.info(

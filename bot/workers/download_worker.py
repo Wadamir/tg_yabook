@@ -374,6 +374,14 @@ async def _retention_worker_loop(database: Database) -> None:
                 logger.exception("Could not remove expired file {}: {}", file_path, exc)
                 continue
             database.remove_download_url_by_file(str(file_path))
+        for row in database.files_to_expire(settings.file_retention_seconds):
+            file_path = Path(str(row["file_path"]))
+            try:
+                file_path.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.exception("Could not remove failed download file {}: {}", file_path, exc)
+                continue
+            database.mark_expired(int(row["id"]))
         await asyncio.sleep(60)
 
 

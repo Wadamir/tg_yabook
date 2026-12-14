@@ -7,16 +7,12 @@ from aiogram.types import (
 
 from bot.i18n.helpers import tr_user
 from bot.i18n.service import LANGS
-from bot.config.settings import settings
+from bot.utils.access import is_admin_user
 from bot.admin.keyboards import admin_reply_keyboard
 
 
 def is_admin(user_id: int) -> bool:
-    return str(user_id).strip() in {
-        value.strip()
-        for value in settings.bot_admin_id.replace(",", " ").split()
-        if value.strip()
-    }
+    return is_admin_user(user_id)
 
 
 def language_keyboard() -> InlineKeyboardMarkup:

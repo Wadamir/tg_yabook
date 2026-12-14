@@ -45,11 +45,13 @@ class Settings(BaseSettings):
             raise ValueError("downloader_api_token must be configured in production")
         if self.downloader_max_parallel < 1:
             raise ValueError("downloader_max_parallel must be at least 1")
-        if self.app_env == "prod" and (
+        if self.app_env != "test" and (
             not self.file_server_secret
             or self.file_server_secret == "change-me-in-production"
         ):
-            raise ValueError("file_server_secret must be configured in production")
+            raise ValueError(
+                "file_server_secret must be configured outside test environment"
+            )
         if self.app_env not in {"dev", "test", "prod"}:
             raise ValueError("app_env must be one of: dev, test, prod")
         if self.file_retention_seconds < 0:

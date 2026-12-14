@@ -12,24 +12,10 @@ from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.i18n.service import is_supported_lang
 from bot.keyboards.main import main_keyboard
-from bot.config.settings import settings
+from bot.utils.access import is_allowed_user
 
 router = Router(name="callbacks")
 database: Database | None = None
-
-
-def is_allowed(user_id: int) -> bool:
-    if str(user_id).strip() in {
-        value.strip()
-        for value in settings.bot_admin_id.replace(",", " ").split()
-        if value.strip()
-    }:
-        return True
-    return str(user_id).strip() in {
-        value.strip()
-        for value in settings.allowed_user_ids.replace(",", " ").split()
-        if value.strip()
-    }
 
 
 def configure_callbacks(db: Database) -> None:
@@ -39,7 +25,7 @@ def configure_callbacks(db: Database) -> None:
 
 @router.callback_query(F.data.startswith("lang_"))
 async def set_language(callback: CallbackQuery) -> None:
-    if not is_allowed(callback.from_user.id):
+    if not is_allowed_user(callback.from_user.id):
         await callback.answer(tr_user(callback.from_user.id, "access_denied"))
         return
     logger.info(
@@ -76,7 +62,7 @@ INVOICE_OPTIONS = {
 
 @router.callback_query(F.data.startswith("donate_"))
 async def donate(callback: CallbackQuery) -> None:
-    if not is_allowed(callback.from_user.id):
+    if not is_allowed_user(callback.from_user.id):
         await callback.answer(tr_user(callback.from_user.id, "access_denied"))
         return
     logger.info(
@@ -106,7 +92,7 @@ async def donate(callback: CallbackQuery) -> None:
 
 @router.pre_checkout_query()
 async def pre_checkout(query: PreCheckoutQuery) -> None:
-    if not is_allowed(query.from_user.id):
+    if not is_allowed_user(query.from_user.id):
         await query.answer(ok=False, error_message="Access denied.")
         return
     logger.info(

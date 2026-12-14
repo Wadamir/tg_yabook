@@ -922,7 +922,7 @@ class Database:
             """
             SELECT id, file_path
             FROM download_jobs
-            WHERE status IN ('completed', 'failed')
+            WHERE status IN ('completed', 'failed', 'delivery_failed')
               AND completed_at IS NOT NULL
               AND completed_at <= ?
               AND file_path IS NOT NULL
@@ -935,7 +935,7 @@ class Database:
             """
             UPDATE download_jobs
             SET status = 'expired'
-            WHERE id = ? AND status IN ('completed', 'failed')
+            WHERE id = ? AND status IN ('completed', 'failed', 'delivery_failed')
             """,
             (job_id,),
         )

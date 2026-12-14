@@ -26,6 +26,7 @@ from bot.utils.yandex_url import (
     extract_yandex_slug,
 )
 from bot.utils.formatting import format_duration
+from bot.utils.access import is_allowed_user
 from bot.admin.stats import (
     build_admin_stats_text,
     build_downloads_stats_text,
@@ -54,17 +55,6 @@ def send_queue_full_message(database: Database, user_id: int) -> str:
         "queue_full",
         reset_in=reset_text,
     )
-
-
-def is_allowed(user_id: int) -> bool:
-    if is_admin(user_id):
-        return True
-    allowed = {
-        int(value.strip())
-        for value in settings.allowed_user_ids.replace(",", " ").split()
-        if value.strip().isdigit()
-    }
-    return user_id in allowed
 
 
 def extract_yandex_books_url(text: str) -> str | None:
@@ -98,7 +88,7 @@ async def handle_text(message: Message) -> None:
         user_id,
         len(message.text or ""),
     )
-    if not is_allowed(user_id):
+    if not is_allowed_user(user_id):
         await message.answer(tr_user(user_id, "access_denied"))
         return
 
