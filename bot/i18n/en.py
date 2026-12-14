@@ -20,6 +20,7 @@ TEXTS = {
     "access_denied": "🚫 You are not allowed to use this bot.",
     "queue_full": "🚫 Your limit in the common queue is reached. Please try again in <b>{reset_in}</b>.",
     "reading_info": "🔍 Reading audiobook information…",
+    "metadata_ready": "📚 <b>{title}</b>\n{author}",
     "downloading_chapters": "⬇️ Downloading audiobook chapters...",
     "chapters_downloaded": "Downloaded chapters: {done}/{total}",
     "merging_audiobook": "🧩 Merging chapters into M4B...",

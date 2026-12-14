@@ -20,6 +20,7 @@ TEXTS = {
     "access_denied": "🚫 Вам запрещено использовать этого бота.",
     "queue_full": "🚫 Ваш лимит в общей очереди исчерпан. Попробуйте через <b>{reset_in}</b>.",
     "reading_info": "🔍 Получаю информацию о книге…",
+    "metadata_ready": "📚 <b>{title}</b>\n{author}",
     "downloading_chapters": "⬇️ Скачиваю главы аудиокниги...",
     "chapters_downloaded": "Скачано глав: {done}/{total}",
     "merging_audiobook": "🧩 Объединяю главы в M4B...",

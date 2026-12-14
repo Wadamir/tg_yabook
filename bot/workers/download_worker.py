@@ -69,32 +69,6 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         progress_variant = 0
         progress_status = "reading_info"
 
-        if progress_message_id is not None:
-            try:
-                await bot.delete_message(
-                    chat_id=user_id,
-                    message_id=int(progress_message_id),
-                )
-            except TelegramBadRequest as exc:
-                logger.warning(
-                    "[worker] queue message delete failed job_id={} error={}",
-                    job_id,
-                    exc,
-                )
-        try:
-            progress_message = await bot.send_message(
-                chat_id=user_id,
-                text=progress_text,
-            )
-            progress_message_id = progress_message.message_id
-            database.set_progress_message_id(job_id, progress_message_id)
-        except TelegramBadRequest as exc:
-            logger.warning(
-                "[worker] progress message create failed job_id={} error={}",
-                job_id,
-                exc,
-            )
-            progress_message_id = None
         before_files = {
             path.resolve()
             for path in (
@@ -121,6 +95,25 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                         job_id,
                         exc,
                     )
+
+        if progress_message_id is not None:
+            progress_text = ""
+            await edit_progress(tr_user(user_id, "reading_info"))
+        else:
+            try:
+                progress_message = await bot.send_message(
+                    chat_id=user_id,
+                    text=progress_text,
+                )
+                progress_message_id = progress_message.message_id
+                database.set_progress_message_id(job_id, progress_message_id)
+            except TelegramBadRequest as exc:
+                logger.warning(
+                    "[worker] progress message create failed job_id={} error={}",
+                    job_id,
+                    exc,
+                )
+                progress_message_id = None
 
         async def heartbeat() -> None:
             nonlocal progress_variant
@@ -184,11 +177,35 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 )
             asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
+        def metadata_progress(metadata: dict) -> None:
+            title = str(metadata.get("title") or "").strip()
+            author = str(metadata.get("author") or "").strip()
+            if title:
+                text = tr_user(
+                    user_id,
+                    "metadata_ready",
+                    title=title,
+                    author=author,
+                )
+                asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
+
         try:
+            try:
+                metadata = await YabookDownloaderService().get_metadata(job_url)
+                if metadata:
+                    metadata_progress(metadata)
+            except Exception as exc:
+                logger.warning(
+                    "[worker] metadata lookup failed job_id={} error={}",
+                    job_id,
+                    exc,
+                )
+
             download_result = await asyncio.to_thread(
                 YabookDownloaderService().download_book,
                 str(job["parameter_url"] or job["url"]),
                 downloader_progress,
+                metadata_progress,
             )
             audiobook_path = download_result.file_path
             if not database.mark_completed(int(job["id"]), str(audiobook_path)):

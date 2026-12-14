@@ -74,6 +74,7 @@ class YabookDownloaderService:
         self,
         url: str,
         progress_callback: Callable[[str, int | None, int | None], None] | None = None,
+        metadata_callback: Callable[[dict], None] | None = None,
     ) -> DownloadResult:
         """Run the downloader sidecar and return the downloaded M4B path."""
         logger.info(
@@ -124,6 +125,8 @@ class YabookDownloaderService:
                                             )
                                     elif event_name == "metadata":
                                         metadata = event
+                                        if metadata_callback is not None:
+                                            metadata_callback(event)
                                     elif event_name == "failed":
                                         raise RuntimeError(
                                             str(event.get("error") or "Downloader service failed.")
