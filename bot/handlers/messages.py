@@ -129,6 +129,13 @@ async def handle_text(message: Message) -> None:
             await message.answer(tr_user(user_id, "internal_error"))
             return
         reset_count = database.reset_queue()
+        try:
+            await YabookDownloaderService().cancel_downloads()
+        except Exception as exc:
+            logger.warning(
+                "[queue-reset] downloader cancellation failed error={}",
+                exc,
+            )
         await message.answer(
             tr_user(user_id, "queue_reset", count=reset_count),
             reply_markup=main_keyboard(user_id, admin_mode=True),
@@ -478,7 +485,7 @@ async def handle_text(message: Message) -> None:
     slug = extract_yandex_slug(canonical_url)
     metadata_title = None
     try:
-        metadata = YabookDownloaderService().get_metadata(canonical_url)
+        metadata = await YabookDownloaderService().get_metadata(canonical_url)
         if metadata:
             metadata_title = str(metadata.get("title") or "").strip() or None
     except Exception as exc:

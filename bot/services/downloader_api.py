@@ -2,6 +2,8 @@ import asyncio
 import hmac
 import json
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import docker
@@ -12,6 +14,8 @@ from bot.config.settings import settings
 
 
 download_semaphore = asyncio.Semaphore(settings.downloader_max_parallel)
+active_downloader_containers: set[str] = set()
+active_containers_lock = threading.Lock()
 
 
 def progress_code_for_output(output: str) -> str:
@@ -60,42 +64,73 @@ async def run_downloader_container_stream(
                 nano_cpus=settings.downloader_cpu_quota,
                 pids_limit=settings.downloader_pids_limit,
             )
-            stream = container.attach(
-                stdout=True,
-                stderr=True,
-                stream=True,
-                logs=True,
-                demux=True,
-            )
-            buffer = ""
-            for chunk in stream:
-                if isinstance(chunk, tuple):
-                    stdout_chunk, _ = chunk
-                    if stdout_chunk is None:
-                        continue
-                    text = stdout_chunk.decode("utf-8", errors="replace")
-                else:
-                    text = chunk.decode("utf-8", errors="replace")
-                buffer += text
-                while "\n" in buffer:
-                    line, buffer = buffer.split("\n", 1)
-                    if not line:
-                        continue
-                    output_lines.append(line)
-                    event = parse_ndjson_event(line)
-                    if event is not None:
-                        events.append(event)
-                        event_callback(event)
-            if buffer:
-                output_lines.append(buffer)
-                event = parse_ndjson_event(buffer)
-                if event is not None:
-                    events.append(event)
-                    event_callback(event)
-            wait_result = container.wait(timeout=settings.download_timeout)
-            status_code = int(wait_result.get("StatusCode", 1))
+            with active_containers_lock:
+                if container.id is not None:
+                    active_downloader_containers.add(container.id)
+
+            processed_output = ""
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                wait_future = executor.submit(
+                    container.wait,
+                    timeout=settings.download_timeout,
+                )
+                status_code = 1
+                while not wait_future.done():
+                    try:
+                        logs = container.logs(
+                            stdout=True,
+                            stderr=False,
+                            timestamps=False,
+                        ).decode("utf-8", errors="replace")
+                    except Exception:
+                        logs = processed_output
+                    if len(logs) > len(processed_output):
+                        new_text = logs[len(processed_output):]
+                        processed_output = logs
+                        for line in new_text.splitlines():
+                            if not line:
+                                continue
+                            output_lines.append(line)
+                            event = parse_ndjson_event(line)
+                            if event is not None:
+                                events.append(event)
+                                event_callback(event)
+                    time.sleep(1)
+
+                try:
+                    wait_result = wait_future.result()
+                    status_code = int(wait_result.get("StatusCode", 1))
+                except Exception:
+                    try:
+                        container.stop(timeout=10)
+                    except Exception:
+                        pass
+                    status_code = 124
+
+            try:
+                final_logs = container.logs(
+                    stdout=True,
+                    stderr=False,
+                    timestamps=False,
+                ).decode("utf-8", errors="replace")
+            except Exception:
+                final_logs = processed_output
+            if len(final_logs) > len(processed_output):
+                new_text = final_logs[len(processed_output):]
+                for line in new_text.splitlines():
+                    if line:
+                        output_lines.append(line)
+                        event = parse_ndjson_event(line)
+                        if event is not None:
+                            events.append(event)
+                            event_callback(event)
+
             return status_code, "\n".join(output_lines), events
         finally:
+            if container is not None:
+                with active_containers_lock:
+                    if container.id is not None:
+                        active_downloader_containers.discard(container.id)
             if container is not None:
                 container.remove(force=True)
             client.close()
@@ -127,32 +162,45 @@ async def run_downloader_metadata_container(
                 nano_cpus=settings.downloader_cpu_quota,
                 pids_limit=settings.downloader_pids_limit,
             )
-            stream = container.attach(
-                stdout=True,
-                stderr=False,
-                stream=True,
-                logs=True,
-                demux=True,
-            )
-            buffer = ""
-            for chunk in stream:
-                if isinstance(chunk, tuple):
-                    stdout_chunk, _ = chunk
-                    if stdout_chunk is None:
-                        continue
-                    text = stdout_chunk.decode("utf-8", errors="replace")
-                else:
-                    text = chunk.decode("utf-8", errors="replace")
-                buffer += text
-                while "\n" in buffer:
-                    line, buffer = buffer.split("\n", 1)
-                    event = parse_ndjson_event(line)
-                    if event and event.get("event") == "metadata":
-                        metadata = event
-            wait_result = container.wait(timeout=120)
-            status_code = int(wait_result.get("StatusCode", 1))
+            with active_containers_lock:
+                if container.id is not None:
+                    active_downloader_containers.add(container.id)
+            processed_output = ""
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                wait_future = executor.submit(container.wait, timeout=120)
+                status_code = 1
+                while not wait_future.done():
+                    try:
+                        logs = container.logs(
+                            stdout=True,
+                            stderr=False,
+                            timestamps=False,
+                        ).decode("utf-8", errors="replace")
+                    except Exception:
+                        logs = processed_output
+                    if len(logs) > len(processed_output):
+                        new_text = logs[len(processed_output):]
+                        processed_output = logs
+                        for line in new_text.splitlines():
+                            event = parse_ndjson_event(line)
+                            if event and event.get("event") == "metadata":
+                                metadata = event
+                    time.sleep(0.5)
+                try:
+                    wait_result = wait_future.result()
+                    status_code = int(wait_result.get("StatusCode", 1))
+                except Exception:
+                    try:
+                        container.stop(timeout=10)
+                    except Exception:
+                        pass
+                    status_code = 124
             return status_code, metadata
         finally:
+            if container is not None:
+                with active_containers_lock:
+                    if container.id is not None:
+                        active_downloader_containers.discard(container.id)
             if container is not None:
                 container.remove(force=True)
             client.close()
@@ -514,6 +562,36 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
     return response
 
 
+async def cancel_downloads(request: web.Request) -> web.Response:
+    authorization = request.headers.get("Authorization", "")
+    expected = f"Bearer {settings.downloader_api_token}"
+    if (
+        not settings.downloader_api_token
+        or not hmac.compare_digest(authorization, expected)
+    ):
+        return web.json_response({"error": "Unauthorized."}, status=401)
+
+    cancelled: list[str] = []
+    with active_containers_lock:
+        container_ids = list(active_downloader_containers)
+    client = docker.from_env()
+    try:
+        for container_id in container_ids:
+            try:
+                container = client.containers.get(container_id)
+                container.stop(timeout=10)
+                cancelled.append(container_id)
+            except Exception as exc:
+                logger.warning(
+                    "[downloader-cancel] container={} error={}",
+                    container_id,
+                    exc,
+                )
+    finally:
+        client.close()
+    return web.json_response({"cancelled": cancelled})
+
+
 async def metadata(request: web.Request) -> web.Response:
     authorization = request.headers.get("Authorization", "")
     expected = f"Bearer {settings.downloader_api_token}"
@@ -564,6 +642,7 @@ def main() -> None:
     app.router.add_post("/download", download)
     app.router.add_post("/download/stream", download_stream)
     app.router.add_post("/metadata", metadata)
+    app.router.add_post("/cancel", cancel_downloads)
     web.run_app(app, host="0.0.0.0", port=8081)
 
 
