@@ -66,8 +66,11 @@ Telegram-бот на Python 3.11 для загрузки книг с Yandex Book
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
 YABOOK_DIR=/opt/yabook
-YABOOK_IMAGE=yabook_img
+YABOOK_IMAGE=yabook-downloader
 DOWNLOAD_TIMEOUT=3600
+DOWNLOADER_LOG_ENABLED=true
+# Необязательный переопределяющий путь; по умолчанию YABOOK_DIR/logs/downloader
+DOWNLOADER_LOG_DIR=
 ```
 
 Поля загружаются в `bot/config/settings.py`:
@@ -76,8 +79,10 @@ DOWNLOAD_TIMEOUT=3600
 |---|---:|---|
 | `BOT_TOKEN` | Да | Токен Telegram-бота |
 | `YABOOK_DIR` | Нет; по умолчанию `/opt/yabook` | Общая папка с каталогом `MyBooks` |
-| `YABOOK_IMAGE` | Нет; по умолчанию `yabook_img` | Локальный Docker-образ загрузчика |
+| `YABOOK_IMAGE` | Нет; по умолчанию `yabook-downloader` | Локальный Docker-образ загрузчика |
 | `DOWNLOAD_TIMEOUT` | Нет; по умолчанию `3600` | Максимальное время загрузки в секундах |
+| `DOWNLOADER_LOG_ENABLED` | Нет; по умолчанию `true` | Сохранять stdout/stderr лог загрузчика на диске |
+| `DOWNLOADER_LOG_DIR` | Нет | Необязательный переопределяющий путь к логам. По умолчанию используется `YABOOK_DIR/logs/downloader` |
 | `FILE_RETENTION_SECONDS` | Нет; по умолчанию `86400` | Время хранения скачанного файла на сервере |
 | `PUBLIC_FILES_BASE_URL` | Нет; по умолчанию `http://127.0.0.1:8080` | Публичный или локальный базовый адрес ссылок на `.m4b` |
 | `MIN_DOWNLOAD_PARAMETER_PERCENT` | Нет; по умолчанию `20` | Минимальная случайная доля загрузок со сохранённым параметром URL |
