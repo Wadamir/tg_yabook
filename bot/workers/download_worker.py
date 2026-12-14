@@ -290,18 +290,20 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             if progress_message_id is not None:
                 delivery_started = time.perf_counter()
                 try:
-                    await bot.edit_message_text(
+                    await bot.delete_message(
                         chat_id=int(job["user_id"]),
                         message_id=int(progress_message_id),
-                        text=final_text,
-                        disable_web_page_preview=True,
                     )
                 except TelegramBadRequest:
+                    pass
+                try:
                     await bot.send_message(
                         chat_id=int(job["user_id"]),
                         text=final_text,
                         disable_web_page_preview=True,
                     )
+                except TelegramBadRequest:
+                    pass
                 for subscriber in database.get_job_subscribers(job_id):
                     subscriber_user_id = int(subscriber["user_id"])
                     subscriber_message_id = subscriber["progress_message_id"]
@@ -309,24 +311,20 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                         continue
                     try:
                         if subscriber_message_id is not None:
-                            await bot.edit_message_text(
+                            await bot.delete_message(
                                 chat_id=subscriber_user_id,
                                 message_id=int(subscriber_message_id),
-                                text=final_text,
-                                disable_web_page_preview=True,
-                            )
-                        else:
-                            await bot.send_message(
-                                chat_id=subscriber_user_id,
-                                text=final_text,
-                                disable_web_page_preview=True,
                             )
                     except TelegramBadRequest:
+                        pass
+                    try:
                         await bot.send_message(
                             chat_id=subscriber_user_id,
                             text=final_text,
                             disable_web_page_preview=True,
                         )
+                    except TelegramBadRequest:
+                        pass
                 logger.info(
                     "[timing] stage=telegram_delivery "
                     "duration_ms={:.0f} job_id={} user_id={} method=download_link result=success",
@@ -415,24 +413,52 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             else:
                 database.mark_failed(int(job["id"]), str(exc))
             try:
+                failed_title = str(job["title"] or "").strip()
+                if not failed_title:
+                    failed_title = str(download_result.title or "").strip() if download_result else ""
                 failed_text = tr_user(int(job["user_id"]), "failed_download")
+                if failed_title:
+                    failed_text = f"{failed_text}\n\n• {failed_title}"
                 if progress_message_id is not None:
                     try:
-                        await bot.edit_message_text(
+                        await bot.delete_message(
                             chat_id=int(job["user_id"]),
                             message_id=int(progress_message_id),
-                            text=failed_text,
                         )
                     except TelegramBadRequest:
+                        pass
+                    try:
                         await bot.send_message(
                             chat_id=int(job["user_id"]),
                             text=failed_text,
                         )
+                    except TelegramBadRequest:
+                        pass
                 else:
                     await bot.send_message(
                         chat_id=int(job["user_id"]),
                         text=failed_text,
                     )
+                for subscriber in database.get_job_subscribers(job_id):
+                    subscriber_user_id = int(subscriber["user_id"])
+                    subscriber_message_id = subscriber["progress_message_id"]
+                    if subscriber_user_id == int(job["user_id"]):
+                        continue
+                    if subscriber_message_id is not None:
+                        try:
+                            await bot.delete_message(
+                                chat_id=subscriber_user_id,
+                                message_id=int(subscriber_message_id),
+                            )
+                        except TelegramBadRequest:
+                            pass
+                    try:
+                        await bot.send_message(
+                            chat_id=subscriber_user_id,
+                            text=failed_text,
+                        )
+                    except TelegramBadRequest:
+                        pass
             except Exception:
                 logger.exception("Could not notify user {}", job["user_id"])
             logger.info(

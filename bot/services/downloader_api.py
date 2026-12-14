@@ -607,32 +607,6 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
             loop.call_soon_threadsafe(queue.put_nowait, None)
             return
 
-        completed_event = next(
-            (
-                event
-                for event in reversed(events)
-                if event.get("event") == "completed"
-            ),
-            None,
-        )
-        if completed_event is None:
-            logger.warning(
-                "[downloader-stream] missing_completed_event url={} output={}",
-                url,
-                output[-4000:],
-            )
-            loop.call_soon_threadsafe(
-                queue.put_nowait,
-                {
-                    "event": "failed",
-                    "error": "Downloader did not emit completion.",
-                    "error_code": "missing_completed_event",
-                    "output": output,
-                },
-            )
-            loop.call_soon_threadsafe(queue.put_nowait, None)
-            return
-
         candidates = [
             path
             for path in books_dir.rglob("*.m4b")
