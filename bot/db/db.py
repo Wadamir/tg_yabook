@@ -102,6 +102,14 @@ class Database:
                 updated_at REAL NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS download_job_subscribers (
+                job_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                progress_message_id INTEGER,
+                subscribed_at REAL NOT NULL,
+                PRIMARY KEY (job_id, user_id)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_download_urls_expires
             ON download_urls(expires_at);
             """
@@ -271,6 +279,37 @@ class Database:
             """,
             (slug,),
         ).fetchone()
+
+    def add_job_subscriber(
+        self,
+        job_id: int,
+        user_id: int,
+        progress_message_id: int,
+    ) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO download_job_subscribers (
+                job_id, user_id, progress_message_id, subscribed_at
+            )
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(job_id, user_id) DO UPDATE SET
+                progress_message_id = excluded.progress_message_id,
+                subscribed_at = excluded.subscribed_at
+            """,
+            (job_id, user_id, progress_message_id, time.time()),
+        )
+        self.connection.commit()
+
+    def get_job_subscribers(self, job_id: int) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            """
+            SELECT user_id, progress_message_id
+            FROM download_job_subscribers
+            WHERE job_id = ?
+            ORDER BY subscribed_at, user_id
+            """,
+            (job_id,),
+        ).fetchall()
 
     def save_download_url(
         self,

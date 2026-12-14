@@ -405,7 +405,11 @@ async def handle_text(message: Message) -> None:
                 parameter_url=url,
                 slug=extract_yandex_slug(original_url),
             )
-            await message.answer(tr_user(user_id, "no_audio_available"))
+            unavailable_text = tr_user(user_id, "no_audio_available")
+            try:
+                await initial_progress.edit_text(unavailable_text)
+            except Exception:
+                await message.answer(unavailable_text)
             return
         available_url = candidate_url
     elif source_kind == "audio":
@@ -429,7 +433,11 @@ async def handle_text(message: Message) -> None:
                 parameter_url=url,
                 slug=extract_yandex_slug(original_url),
             )
-            await message.answer(tr_user(user_id, "no_audio_available"))
+            unavailable_text = tr_user(user_id, "no_audio_available")
+            try:
+                await initial_progress.edit_text(unavailable_text)
+            except Exception:
+                await message.answer(unavailable_text)
             return
 
         audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
@@ -453,7 +461,11 @@ async def handle_text(message: Message) -> None:
                 parameter_url=url,
                 slug=extract_yandex_slug(original_url),
             )
-            await message.answer(tr_user(user_id, "virtual_narrator"))
+            virtual_text = tr_user(user_id, "virtual_narrator")
+            try:
+                await initial_progress.edit_text(virtual_text)
+            except Exception:
+                await message.answer(virtual_text)
             return
         available_url = candidate_url
     else:
@@ -467,7 +479,11 @@ async def handle_text(message: Message) -> None:
             url=original_url,
             slug=extract_yandex_slug(original_url),
         )
-        await message.answer(tr_user(user_id, "not_audiobook_link"))
+        not_audiobook_text = tr_user(user_id, "not_audiobook_link")
+        try:
+            await initial_progress.edit_text(not_audiobook_text)
+        except Exception:
+            await message.answer(not_audiobook_text)
         return
 
     if available_url is None:
@@ -482,7 +498,11 @@ async def handle_text(message: Message) -> None:
             parameter_url=url,
             slug=extract_yandex_slug(original_url),
         )
-        await message.answer(tr_user(user_id, "no_audio_available"))
+        unavailable_text = tr_user(user_id, "no_audio_available")
+        try:
+            await initial_progress.edit_text(unavailable_text)
+        except Exception:
+            await message.answer(unavailable_text)
         return
 
     canonical_url = available_url
@@ -513,11 +533,20 @@ async def handle_text(message: Message) -> None:
         else None
     )
     if inflight is not None:
-        inflight_text = tr_user(user_id, "already_inflight")
-        try:
-            await initial_progress.edit_text(inflight_text)
-        except Exception:
-            await message.answer(inflight_text)
+        if int(inflight["user_id"]) == user_id:
+            inflight_text = tr_user(user_id, "already_inflight")
+            try:
+                await initial_progress.edit_text(inflight_text)
+            except Exception:
+                await message.answer(inflight_text)
+            return
+
+        subscriber_message_id = initial_progress.message_id
+        database.add_job_subscriber(
+            int(inflight["id"]),
+            user_id,
+            subscriber_message_id,
+        )
         return
 
     active_download = database.get_active_download(

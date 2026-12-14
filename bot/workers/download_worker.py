@@ -82,20 +82,31 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             nonlocal progress_text
             if progress_message_id is None or text == progress_text:
                 return
-            try:
-                await bot.edit_message_text(
-                    chat_id=user_id,
-                    message_id=int(progress_message_id),
-                    text=text,
-                )
-                progress_text = text
-            except TelegramBadRequest as exc:
-                if "message is not modified" not in str(exc).lower():
-                    logger.warning(
-                        "[worker] progress update failed job_id={} error={}",
-                        job_id,
-                        exc,
+            recipients = [
+                (user_id, int(progress_message_id))
+            ] if progress_message_id is not None else []
+            for subscriber in database.get_job_subscribers(job_id):
+                subscriber_message_id = subscriber["progress_message_id"]
+                if subscriber_message_id is not None:
+                    recipients.append(
+                        (int(subscriber["user_id"]), int(subscriber_message_id))
                     )
+            for recipient_user_id, recipient_message_id in recipients:
+                try:
+                    await bot.edit_message_text(
+                        chat_id=recipient_user_id,
+                        message_id=recipient_message_id,
+                        text=text,
+                    )
+                except TelegramBadRequest as exc:
+                    if "message is not modified" not in str(exc).lower():
+                        logger.warning(
+                            "[worker] progress update failed job_id={} user_id={} error={}",
+                            job_id,
+                            recipient_user_id,
+                            exc,
+                        )
+                progress_text = text
 
         if progress_message_id is not None:
             progress_text = ""
@@ -291,6 +302,31 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                         text=final_text,
                         disable_web_page_preview=True,
                     )
+                for subscriber in database.get_job_subscribers(job_id):
+                    subscriber_user_id = int(subscriber["user_id"])
+                    subscriber_message_id = subscriber["progress_message_id"]
+                    if subscriber_user_id == int(job["user_id"]):
+                        continue
+                    try:
+                        if subscriber_message_id is not None:
+                            await bot.edit_message_text(
+                                chat_id=subscriber_user_id,
+                                message_id=int(subscriber_message_id),
+                                text=final_text,
+                                disable_web_page_preview=True,
+                            )
+                        else:
+                            await bot.send_message(
+                                chat_id=subscriber_user_id,
+                                text=final_text,
+                                disable_web_page_preview=True,
+                            )
+                    except TelegramBadRequest:
+                        await bot.send_message(
+                            chat_id=subscriber_user_id,
+                            text=final_text,
+                            disable_web_page_preview=True,
+                        )
                 logger.info(
                     "[timing] stage=telegram_delivery "
                     "duration_ms={:.0f} job_id={} user_id={} method=download_link result=success",
