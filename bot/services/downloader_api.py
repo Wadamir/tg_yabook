@@ -15,6 +15,7 @@ from bot.config.settings import settings
 
 download_semaphore = asyncio.Semaphore(settings.downloader_max_parallel)
 active_downloader_containers: set[str] = set()
+cancelled_downloader_containers: set[str] = set()
 active_containers_lock = threading.Lock()
 
 
@@ -67,6 +68,7 @@ async def run_downloader_container_stream(
             with active_containers_lock:
                 if container.id is not None:
                     active_downloader_containers.add(container.id)
+                    cancelled_downloader_containers.discard(container.id)
 
             processed_output = ""
             with ThreadPoolExecutor(max_workers=1) as executor:
@@ -106,6 +108,43 @@ async def run_downloader_container_stream(
                     except Exception:
                         pass
                     status_code = 124
+
+            try:
+                container.reload()
+                state = container.attrs.get("State", {})
+                oom_killed = bool(state.get("OOMKilled"))
+                exit_error = str(state.get("Error") or "")
+            except Exception:
+                oom_killed = False
+                exit_error = ""
+
+            try:
+                stderr_output = container.logs(
+                    stdout=False,
+                    stderr=True,
+                    timestamps=False,
+                ).decode("utf-8", errors="replace").strip()
+            except Exception:
+                stderr_output = ""
+            if stderr_output:
+                stderr_tail = stderr_output[-4000:]
+                if stderr_tail not in output_lines:
+                    output_lines.append(stderr_tail)
+
+            with active_containers_lock:
+                was_cancelled = (
+                    container.id is not None
+                    and container.id in cancelled_downloader_containers
+                )
+            if was_cancelled:
+                output_lines.append("__DOWNLOADER_CANCELLED__")
+                cancelled_downloader_containers.discard(container.id)
+            elif oom_killed:
+                output_lines.append("__DOWNLOADER_OOM_KILLED__")
+            elif status_code == 137:
+                output_lines.append("__DOWNLOADER_EXIT_137__")
+            elif status_code != 0 and exit_error:
+                output_lines.append(f"__DOWNLOADER_ERROR__ {exit_error}")
 
             try:
                 final_logs = container.logs(
@@ -433,9 +472,20 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
                 status_code,
                 output[-4000:],
             )
+            if "__DOWNLOADER_CANCELLED__" in output:
+                error = "Downloader cancelled."
+            elif "__DOWNLOADER_OOM_KILLED__" in output:
+                error = "Downloader container was killed by the memory limit (OOM)."
+            elif "__DOWNLOADER_EXIT_137__" in output:
+                error = (
+                    "Downloader container exited with status 137 "
+                    "(manual stop or memory limit)."
+                )
+            else:
+                error = "Downloader container failed."
             loop.call_soon_threadsafe(
                 queue.put_nowait,
-                {"event": "failed", "error": "Downloader container failed.", "output": output},
+                {"event": "failed", "error": error, "output": output},
             )
             loop.call_soon_threadsafe(queue.put_nowait, None)
             return
@@ -579,6 +629,8 @@ async def cancel_downloads(request: web.Request) -> web.Response:
         for container_id in container_ids:
             try:
                 container = client.containers.get(container_id)
+                with active_containers_lock:
+                    cancelled_downloader_containers.add(container_id)
                 container.stop(timeout=10)
                 cancelled.append(container_id)
             except Exception as exc:
