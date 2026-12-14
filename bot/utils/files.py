@@ -87,3 +87,11 @@ def delete_m4b_file(relative_path: str) -> None:
     if not file_path.is_file():
         raise FileNotFoundError(relative_path)
     file_path.unlink()
+
+    parent = file_path.parent
+    while parent != books_dir:
+        try:
+            parent.rmdir()
+        except OSError:
+            break
+        parent = parent.parent
