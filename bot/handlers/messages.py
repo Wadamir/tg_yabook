@@ -35,7 +35,7 @@ from bot.admin.stats import (
     build_users_stats_text,
 )
 from bot.utils.files import list_m4b_files
-from bot.services.downloader import YabookDownloaderService
+from bot.services.download import YabookDownloadService
 
 router = Router(name="messages")
 
@@ -130,7 +130,7 @@ async def handle_text(message: Message) -> None:
             return
         reset_count = database.reset_queue()
         try:
-            await YabookDownloaderService().cancel_downloads()
+            await YabookDownloadService().cancel_downloads()
         except Exception as exc:
             logger.warning(
                 "[queue-reset] downloader cancellation failed error={}",

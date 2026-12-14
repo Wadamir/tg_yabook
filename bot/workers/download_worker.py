@@ -10,11 +10,12 @@ from bot.config.settings import settings
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.services.file_server import build_signed_download_url
-from bot.services.downloader import (
-    DownloadResult,
+from bot.services.download import (
     DownloaderLinkRecognitionError,
-    YabookDownloaderService,
+    YabookDownloadService,
 )
+from bot.services.download_result import DownloadResult
+from bot.services.metadata import YabookMetadataService
 from bot.utils.formatting import format_retention
 
 
@@ -191,7 +192,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
 
         try:
             try:
-                metadata = await YabookDownloaderService().get_metadata(job_url)
+                metadata = await YabookMetadataService().get_metadata(job_url)
                 if metadata:
                     metadata_progress(metadata)
             except Exception as exc:
@@ -202,7 +203,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 )
 
             download_result = await asyncio.to_thread(
-                YabookDownloaderService().download_book,
+                YabookDownloadService().download_book,
                 str(job["parameter_url"] or job["url"]),
                 downloader_progress,
                 metadata_progress,

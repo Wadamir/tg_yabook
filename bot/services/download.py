@@ -1,40 +1,20 @@
 import asyncio
 import json
-from pathlib import Path
 from collections.abc import Callable
-from dataclasses import dataclass
+from pathlib import Path
 
 import aiohttp
 from loguru import logger
 
 from bot.config.settings import settings
+from bot.services.download_result import DownloadResult
 
 
 class DownloaderLinkRecognitionError(RuntimeError):
     pass
 
 
-@dataclass(frozen=True)
-class DownloadResult:
-    file_path: Path
-    progress_code: str = "reading_info"
-    title: str | None = None
-    author: str | None = None
-    rating: str | None = None
-    description: str | None = None
-    cover_url: str | None = None
-    series: str | None = None
-    publisher: str | None = None
-    isbn: str | None = None
-    genres: str | None = None
-    year: str | None = None
-    duration: str | None = None
-    narrator: str | None = None
-    reviews: str | None = None
-    metadata: dict | None = None
-
-
-class YabookDownloaderService:
+class YabookDownloadService:
     def __init__(self):
         self.yabook_dir = Path(settings.yabook_dir)
         self.books_dir = self.yabook_dir / settings.yabook_books_dir_name
@@ -54,29 +34,12 @@ class YabookDownloaderService:
                 cancelled = payload.get("cancelled")
                 return cancelled if isinstance(cancelled, list) else []
 
-    async def get_metadata(self, url: str) -> dict | None:
-        timeout = aiohttp.ClientTimeout(total=180)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(
-                f"{settings.downloader_url.rstrip('/')}/metadata",
-                json={"url": url},
-                headers={
-                    "Authorization": f"Bearer {settings.downloader_api_token}",
-                },
-            ) as response:
-                payload = await response.json()
-                if response.status != 200:
-                    return None
-                metadata = payload.get("metadata")
-                return metadata if isinstance(metadata, dict) else None
-
     def download_book(
         self,
         url: str,
         progress_callback: Callable[[str, int | None, int | None], None] | None = None,
         metadata_callback: Callable[[dict], None] | None = None,
     ) -> DownloadResult:
-        """Run the downloader sidecar and return the downloaded M4B path."""
         logger.info(
             "[downloader-start] image={} yabook_dir={} url={}",
             settings.yabook_image,
@@ -157,36 +120,24 @@ class YabookDownloaderService:
         payload = asyncio.run(run_download())
         output = str(payload.get("output") or "")
         progress_code = str(payload.get("progress_code") or "reading_info")
-        title: str | None = None
-        author: str | None = None
-        rating: str | None = None
-        description: str | None = None
-        cover_url: str | None = None
-        series: str | None = None
-        publisher: str | None = None
-        isbn: str | None = None
-        genres: str | None = None
-        year: str | None = None
-        duration: str | None = None
-        narrator: str | None = None
-        reviews: str | None = None
-        metadata_json: dict | None = None
-        metadata = payload.get("metadata")
-        if isinstance(metadata, dict):
-            metadata_json = metadata
-            title = str(metadata.get("title") or title or "") or None
-            author = str(metadata.get("author") or "") or None
-            rating = str(metadata.get("rating") or "") or None
-            description = str(metadata.get("description") or "") or None
-            cover_url = str(metadata.get("cover_url") or "") or None
-            series = str(metadata.get("series") or "") or None
-            publisher = str(metadata.get("publisher") or "") or None
-            isbn = str(metadata.get("isbn") or "") or None
-            genres = str(metadata.get("genres") or "") or None
-            year = str(metadata.get("year") or "") or None
-            duration = str(metadata.get("duration") or "") or None
-            narrator = str(metadata.get("narrator") or "") or None
-            reviews = str(metadata.get("reviews") or "") or None
+        metadata_json = payload.get("metadata")
+        if not isinstance(metadata_json, dict):
+            metadata_json = None
+
+        title = str((metadata_json or {}).get("title") or "") or None
+        author = str((metadata_json or {}).get("author") or "") or None
+        rating = str((metadata_json or {}).get("rating") or "") or None
+        description = str((metadata_json or {}).get("description") or "") or None
+        cover_url = str((metadata_json or {}).get("cover_url") or "") or None
+        series = str((metadata_json or {}).get("series") or "") or None
+        publisher = str((metadata_json or {}).get("publisher") or "") or None
+        isbn = str((metadata_json or {}).get("isbn") or "") or None
+        genres = str((metadata_json or {}).get("genres") or "") or None
+        year = str((metadata_json or {}).get("year") or "") or None
+        duration = str((metadata_json or {}).get("duration") or "") or None
+        narrator = str((metadata_json or {}).get("narrator") or "") or None
+        reviews = str((metadata_json or {}).get("reviews") or "") or None
+
         for line in output.splitlines():
             line = line.strip()
             if line and progress_callback is not None:
@@ -198,9 +149,8 @@ class YabookDownloaderService:
                     stage = "merging_audiobook"
                 progress_callback(stage, None, None)
 
-        file_path = Path(str(payload.get("file_path") or ""))
+        file_path = Path(str(payload.get("file_path") or "")).resolve()
         try:
-            file_path = file_path.resolve()
             file_path.relative_to(self.books_dir.resolve())
         except (ValueError, RuntimeError):
             raise FileNotFoundError(
