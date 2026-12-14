@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -55,6 +56,46 @@ class YabookDownloaderService:
         async def run_download() -> dict:
             timeout = aiohttp.ClientTimeout(total=settings.download_timeout)
             async with aiohttp.ClientSession(timeout=timeout) as session:
+                try:
+                    async with session.post(
+                        f"{settings.downloader_url.rstrip('/')}/download/stream",
+                        json={"url": url},
+                        headers={
+                            "Authorization": f"Bearer {settings.downloader_api_token}",
+                        },
+                    ) as response:
+                        if response.status == 200:
+                            payload: dict = {}
+                            metadata: dict = {}
+                            async for raw_line in response.content:
+                                if not raw_line:
+                                    continue
+                                try:
+                                    event = json.loads(raw_line.decode("utf-8").strip())
+                                except (UnicodeDecodeError, json.JSONDecodeError):
+                                    continue
+                                if not isinstance(event, dict):
+                                    continue
+                                event_name = str(event.get("event") or "")
+                                if event_name == "progress":
+                                    stage = str(event.get("stage") or "")
+                                    if stage and progress_callback is not None:
+                                        progress_callback(stage)
+                                elif event_name == "metadata":
+                                    metadata = event
+                                elif event_name == "failed":
+                                    raise RuntimeError(
+                                        str(event.get("error") or "Downloader service failed.")
+                                    )
+                                elif event_name == "completed":
+                                    payload = event
+                            if payload:
+                                if metadata:
+                                    payload["metadata"] = metadata
+                                return payload
+                except aiohttp.ClientResponseError:
+                    pass
+
                 async with session.post(
                     f"{settings.downloader_url.rstrip('/')}/download",
                     json={"url": url},

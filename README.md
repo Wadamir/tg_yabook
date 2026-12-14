@@ -19,7 +19,7 @@ In particular:
 - The downloader runs locally on the host through the Docker socket.
 - There is no SSH connection or exposed HTTP download server.
 
-The downloader in `bot/services/downloader.py` runs the local `yabook_img` container. The image must be built and available on the server beforehand.
+The downloader in `bot/services/downloader.py` runs the local `yabook-downloader` container. Run `make build-downloader` or build the image from the NDJSON-enabled fork before starting the bot.
 
 ## Project Structure
 
@@ -56,7 +56,7 @@ The downloader in `bot/services/downloader.py` runs the local `yabook_img` conta
 - Docker and Docker Compose
 - A Telegram bot token from `@BotFather`
 - A Linux server with Docker Engine
-- The `yabook_img` Docker image built on the server
+- The `yabook-downloader` Docker image built on the server
 - A shared `/opt/yabook` directory on the server
 
 ## Configuration
@@ -66,7 +66,7 @@ Create `.env` in the project root:
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
 YABOOK_DIR=/opt/yabook
-YABOOK_IMAGE=yabook_img
+YABOOK_IMAGE=yabook-downloader
 DOWNLOAD_TIMEOUT=3600
 ```
 
@@ -76,7 +76,7 @@ The fields are loaded in `bot/config/settings.py`:
 |---|---:|---|
 | `BOT_TOKEN` | Yes | Telegram bot token |
 | `YABOOK_DIR` | No; defaults to `/opt/yabook` | Shared directory containing `MyBooks` |
-| `YABOOK_IMAGE` | No; defaults to `yabook_img` | Local downloader Docker image |
+| `YABOOK_IMAGE` | No; defaults to `yabook-downloader` | Local downloader Docker image |
 | `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
 | `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Server retention time for downloaded files |
 | `PUBLIC_FILES_BASE_URL` | No; defaults to `http://127.0.0.1:8080` | Public or LAN base URL for downloadable `.m4b` links |
@@ -158,7 +158,7 @@ The bot container mounts the Docker socket and `/opt/yabook` from the host:
 
 - `/opt/yabook` is mounted into the bot at `/opt/yabook`
 - `/var/run/docker.sock` is mounted into the bot
-- `/opt/yabook` is mounted into `yabook_img` at `/app`
+- `/opt/yabook` is mounted into `yabook-downloader` at `/app`
 - Downloaded `.m4b` files are sent directly to Telegram
 - Docker Compose does not publish an HTTP port or expose SSH credentials
 

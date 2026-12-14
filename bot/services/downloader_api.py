@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import json
 import time
 from pathlib import Path
 
@@ -20,6 +21,79 @@ def progress_code_for_output(output: str) -> str:
     if "объединение глав" in text or "merging" in text:
         return "merging_audiobook"
     return "reading_info"
+
+
+def parse_ndjson_event(line: str) -> dict | None:
+    stripped = line.strip()
+    if not stripped:
+        return None
+    try:
+        payload = json.loads(stripped)
+    except json.JSONDecodeError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+async def run_downloader_container_stream(
+    yabook_dir: Path,
+    url: str,
+    event_callback,
+) -> tuple[int, str, list[dict]]:
+    def execute() -> tuple[int, str, list[dict]]:
+        client = docker.from_env()
+        container = None
+        output_lines: list[str] = []
+        events: list[dict] = []
+        try:
+            container = client.containers.run(
+                settings.yabook_image,
+                command=["--json-events", "--min_bitrate", url],
+                volumes={
+                    str(yabook_dir): {
+                        "bind": "/app",
+                        "mode": "rw",
+                    }
+                },
+                detach=True,
+                remove=False,
+                mem_limit=settings.downloader_memory_limit,
+                nano_cpus=settings.downloader_cpu_quota,
+                pids_limit=settings.downloader_pids_limit,
+            )
+            stream = container.attach(
+                stdout=True,
+                stderr=True,
+                stream=True,
+                logs=True,
+            )
+            buffer = ""
+            for chunk in stream:
+                text = chunk.decode("utf-8", errors="replace")
+                buffer += text
+                while "\n" in buffer:
+                    line, buffer = buffer.split("\n", 1)
+                    if not line:
+                        continue
+                    output_lines.append(line)
+                    event = parse_ndjson_event(line)
+                    if event is not None:
+                        events.append(event)
+                        event_callback(event)
+            if buffer:
+                output_lines.append(buffer)
+                event = parse_ndjson_event(buffer)
+                if event is not None:
+                    events.append(event)
+                    event_callback(event)
+            wait_result = container.wait(timeout=settings.download_timeout)
+            status_code = int(wait_result.get("StatusCode", 1))
+            return status_code, "\n".join(output_lines), events
+        finally:
+            if container is not None:
+                container.remove(force=True)
+            client.close()
+
+    return await asyncio.to_thread(execute)
 
 
 async def run_downloader_container(
@@ -164,9 +238,152 @@ async def download(request: web.Request) -> web.Response:
     )
 
 
+async def download_stream(request: web.Request) -> web.StreamResponse:
+    authorization = request.headers.get("Authorization", "")
+    expected = f"Bearer {settings.downloader_api_token}"
+    if (
+        not settings.downloader_api_token
+        or not hmac.compare_digest(authorization, expected)
+    ):
+        return web.json_response({"error": "Unauthorized."}, status=401)
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON."}, status=400)
+
+    url = str(payload.get("url") or "").strip()
+    if not url.startswith(
+        ("https://books.yandex.ru/audio/", "https://books.yandex.ru/audiobooks/")
+    ):
+        return web.json_response(
+            {"error": "Unsupported Yandex URL."},
+            status=400,
+        )
+
+    yabook_dir = Path(settings.yabook_dir).resolve()
+    if not yabook_dir.is_dir():
+        return web.json_response(
+            {"error": "Yabook directory is not available."},
+            status=500,
+        )
+
+    books_dir = yabook_dir / settings.yabook_books_dir_name
+    books_dir.mkdir(parents=True, exist_ok=True)
+    before = {
+        path.resolve(): path.stat().st_mtime_ns
+        for path in books_dir.rglob("*.m4b")
+        if path.is_file()
+    }
+    start_time = time.time()
+
+    response = web.StreamResponse(
+        status=200,
+        headers={"Content-Type": "application/x-ndjson"},
+    )
+    await response.prepare(request)
+
+    queue: asyncio.Queue[dict | None] = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+
+    def event_callback(event: dict) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, event)
+
+    async def execute() -> None:
+        try:
+            async with download_semaphore:
+                status_code, output, events = await run_downloader_container_stream(
+                    yabook_dir,
+                    url,
+                    event_callback,
+                )
+        except Exception as exc:
+            logger.exception("Downloader API stream error: {}", exc)
+            loop.call_soon_threadsafe(
+                queue.put_nowait,
+                {"event": "failed", "error": "Could not run downloader container."},
+            )
+            loop.call_soon_threadsafe(queue.put_nowait, None)
+            return
+
+        if status_code != 0:
+            loop.call_soon_threadsafe(
+                queue.put_nowait,
+                {"event": "failed", "error": "Downloader container failed.", "output": output},
+            )
+            loop.call_soon_threadsafe(queue.put_nowait, None)
+            return
+
+        candidates = [
+            path
+            for path in books_dir.rglob("*.m4b")
+            if path.is_file()
+        ]
+        changed = [
+            path
+            for path in candidates
+            if before.get(path.resolve()) != path.stat().st_mtime_ns
+        ]
+        found_path = None
+        if len(changed) == 1:
+            found_path = changed[0]
+        else:
+            fresh = [
+                path
+                for path in candidates
+                if path.stat().st_mtime >= start_time
+            ]
+            if len(fresh) == 1:
+                found_path = fresh[0]
+
+        if found_path is None:
+            loop.call_soon_threadsafe(
+                queue.put_nowait,
+                {
+                    "event": "failed",
+                    "error": "Downloaded M4B file could not be identified.",
+                    "error_code": "file_not_found",
+                    "output": output,
+                },
+            )
+        else:
+            metadata = next(
+                (
+                    event
+                    for event in reversed(events)
+                    if event.get("event") == "metadata"
+                ),
+                {},
+            )
+            loop.call_soon_threadsafe(
+                queue.put_nowait,
+                {
+                    "event": "completed",
+                    "file_path": str(found_path),
+                    "size_bytes": found_path.stat().st_size,
+                    "metadata": metadata,
+                    "output": output,
+                },
+            )
+        loop.call_soon_threadsafe(queue.put_nowait, None)
+
+    asyncio.create_task(execute())
+
+    while True:
+        event = await queue.get()
+        if event is None:
+            break
+        await response.write(
+            (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8")
+        )
+    await response.write_eof()
+    return response
+
+
 def main() -> None:
     app = web.Application(client_max_size=1024 * 1024)
     app.router.add_post("/download", download)
+    app.router.add_post("/download/stream", download_stream)
     web.run_app(app, host="0.0.0.0", port=8081)
 
 

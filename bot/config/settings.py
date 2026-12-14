@@ -5,7 +5,7 @@ class Settings(BaseSettings):
     bot_token: str
     yabook_dir: str = "/opt/yabook"
     yabook_books_dir_name: str = "MyBooks"
-    yabook_image: str = "yabook_img"
+    yabook_image: str = "yabook-downloader"
     download_timeout: int = 3600
     file_retention_seconds: int = 86400
     allowed_user_ids: str = ""

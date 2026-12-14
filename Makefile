@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BOT_CONTAINER_NAME := telegram-bot
 DB_FILE_PATH := storage/db/bot.sqlite3
 
-.PHONY: help up down restart status logs dev dev-down dev-logs clean db-reset full-reset
+.PHONY: help build-downloader up down restart status logs dev dev-down dev-logs clean db-reset full-reset
 
 help:
 	@echo "Available automation commands:"
@@ -15,11 +15,16 @@ help:
 	@echo "  make dev        - Start the development Compose stack"
 	@echo "  make dev-down   - Stop the development Compose stack"
 	@echo "  make dev-logs   - Follow development container logs"
+	@echo "  make build-downloader - Build the NDJSON downloader image"
 	@echo "  make clean      - Remove unused Docker build cache and images"
 	@echo "  make db-reset   - Stop the bot, remove SQLite state, and rebuild"
 	@echo "  make full-reset - Pull changes, reset SQLite state, and rebuild"
 
-up:
+build-downloader:
+	docker build -t yabook-downloader \
+		https://github.com/Wadamir/YaBooks_downloader.git#feature/ndjson-progress
+
+up: build-downloader
 	docker compose up -d --build
 
 down:
@@ -33,7 +38,7 @@ status:
 logs:
 	docker compose logs -f bot --tail 50
 
-dev:
+dev: build-downloader
 	docker compose -f docker-compose.dev.yml up -d --build
 
 dev-down:

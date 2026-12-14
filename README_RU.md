@@ -19,7 +19,7 @@ Telegram-бот на Python 3.11 для загрузки книг с Yandex Book
 - Загрузчик запускается локально на сервере через Docker socket.
 - SSH-подключение и внешний HTTP-сервис выдачи файлов не используются.
 
-Сервис загрузки в `bot/services/downloader.py` запускает локальный образ `yabook_img`. Образ должен быть заранее собран и доступен на сервере.
+Сервис загрузки в `bot/services/downloader.py` запускает локальный образ `yabook-downloader`. Выполните `make build-downloader` или соберите образ из форка с поддержкой NDJSON перед запуском бота.
 
 ## Структура проекта
 
@@ -56,7 +56,7 @@ Telegram-бот на Python 3.11 для загрузки книг с Yandex Book
 - Docker и Docker Compose
 - Токен Telegram-бота от `@BotFather`
 - Linux-сервер с Docker Engine
-- Собранный Docker-образ `yabook_img` на сервере
+- Собранный Docker-образ `yabook-downloader` на сервере
 - Общая папка `/opt/yabook` на сервере
 
 ## Конфигурация

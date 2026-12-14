@@ -133,9 +133,16 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         heartbeat_task = asyncio.create_task(heartbeat())
         await edit_progress(progress_text)
 
-        def downloader_progress(*_: str) -> None:
+        def downloader_progress(stage: str = "reading_info") -> None:
             nonlocal progress_status
-            progress_status = "reading_info"
+            if stage in {
+                "reading_info",
+                "downloading_chapters",
+                "merging_audiobook",
+            }:
+                progress_status = stage
+            else:
+                progress_status = "reading_info"
             text = tr_user(user_id, progress_status)
             asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
