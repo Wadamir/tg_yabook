@@ -80,6 +80,7 @@ async def download(request: web.Request) -> web.Response:
         return web.json_response({
             "file_path": str(changed[0]),
             "output": output,
+            "error_code": "ok",
         })
 
     fresh = [
@@ -91,6 +92,7 @@ async def download(request: web.Request) -> web.Response:
         return web.json_response({
             "file_path": str(fresh[0]),
             "output": output,
+            "error_code": "ok",
         })
 
     named = []
@@ -101,10 +103,15 @@ async def download(request: web.Request) -> web.Response:
         return web.json_response({
             "file_path": str(named[0]),
             "output": output,
+            "error_code": "ok",
         })
 
     return web.json_response(
-        {"error": "Downloaded M4B file could not be identified.", "output": output},
+        {
+            "error": "Downloaded M4B file could not be identified.",
+            "error_code": "file_not_found",
+            "output": output,
+        },
         status=500,
     )
 

@@ -79,6 +79,25 @@ class Database:
                 last_user_id INTEGER
             );
 
+            CREATE TABLE IF NOT EXISTS download_metadata (
+                slug TEXT PRIMARY KEY,
+                title TEXT,
+                cover_url TEXT,
+                description TEXT,
+                author TEXT,
+                rating TEXT,
+                series TEXT,
+                publisher TEXT,
+                isbn TEXT,
+                genres TEXT,
+                year TEXT,
+                duration TEXT,
+                narrator TEXT,
+                reviews TEXT,
+                metadata_json TEXT,
+                updated_at REAL NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_download_urls_expires
             ON download_urls(expires_at);
             """
@@ -606,6 +625,12 @@ class Database:
         reviews: str | None = None,
         metadata: dict | None = None,
     ) -> None:
+        job = self.connection.execute(
+            "SELECT slug FROM download_jobs WHERE id = ?",
+            (job_id,),
+        ).fetchone()
+        slug = str(job["slug"]) if job and job["slug"] else None
+
         updates: dict[str, str] = {}
         if title is not None:
             updates["title"] = title[:500]
@@ -646,6 +671,68 @@ class Database:
             f"UPDATE download_jobs SET {assignments} WHERE id = ?",
             values,
         )
+        if slug:
+            metadata_values = {
+                "slug": slug,
+                "title": updates.get("title"),
+                "cover_url": updates.get("cover_url"),
+                "description": updates.get("description"),
+                "author": updates.get("author"),
+                "rating": updates.get("rating"),
+                "series": updates.get("series"),
+                "publisher": updates.get("publisher"),
+                "isbn": updates.get("isbn"),
+                "genres": updates.get("genres"),
+                "year": updates.get("year"),
+                "duration": updates.get("duration"),
+                "narrator": updates.get("narrator"),
+                "reviews": updates.get("reviews"),
+                "metadata_json": updates.get("metadata_json"),
+            }
+            self.connection.execute(
+                """
+                INSERT INTO download_metadata (
+                    slug, title, cover_url, description, author, rating,
+                    series, publisher, isbn, genres, year, duration,
+                    narrator, reviews, metadata_json, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(slug) DO UPDATE SET
+                    title = COALESCE(excluded.title, download_metadata.title),
+                    cover_url = COALESCE(excluded.cover_url, download_metadata.cover_url),
+                    description = COALESCE(excluded.description, download_metadata.description),
+                    author = COALESCE(excluded.author, download_metadata.author),
+                    rating = COALESCE(excluded.rating, download_metadata.rating),
+                    series = COALESCE(excluded.series, download_metadata.series),
+                    publisher = COALESCE(excluded.publisher, download_metadata.publisher),
+                    isbn = COALESCE(excluded.isbn, download_metadata.isbn),
+                    genres = COALESCE(excluded.genres, download_metadata.genres),
+                    year = COALESCE(excluded.year, download_metadata.year),
+                    duration = COALESCE(excluded.duration, download_metadata.duration),
+                    narrator = COALESCE(excluded.narrator, download_metadata.narrator),
+                    reviews = COALESCE(excluded.reviews, download_metadata.reviews),
+                    metadata_json = COALESCE(excluded.metadata_json, download_metadata.metadata_json),
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    metadata_values["slug"],
+                    metadata_values["title"],
+                    metadata_values["cover_url"],
+                    metadata_values["description"],
+                    metadata_values["author"],
+                    metadata_values["rating"],
+                    metadata_values["series"],
+                    metadata_values["publisher"],
+                    metadata_values["isbn"],
+                    metadata_values["genres"],
+                    metadata_values["year"],
+                    metadata_values["duration"],
+                    metadata_values["narrator"],
+                    metadata_values["reviews"],
+                    metadata_values["metadata_json"],
+                    time.time(),
+                ),
+            )
         self.connection.commit()
 
     def mark_failed(self, job_id: int, error: str) -> None:
@@ -707,19 +794,21 @@ class Database:
         cutoff = time.time() - 86400
         return self.connection.execute(
             """
-            SELECT id, url, slug, title, cover_url, description,
-                   author, rating, series, publisher, isbn, genres,
-                   year, duration, narrator, reviews,
-                   status, file_path,
-                   created_at, started_at, completed_at
-            FROM download_jobs
-            WHERE user_id = ?
-              AND created_at >= ?
-              AND status IN (
+            SELECT j.id, j.url, j.slug, j.status, j.file_path,
+                   j.created_at, j.started_at, j.completed_at,
+                   dm.title, dm.cover_url, dm.description, dm.author,
+                   dm.rating, dm.series, dm.publisher, dm.isbn,
+                   dm.genres, dm.year, dm.duration, dm.narrator,
+                   dm.reviews
+            FROM download_jobs j
+            LEFT JOIN download_metadata dm ON dm.slug = j.slug
+            WHERE j.user_id = ?
+              AND j.created_at >= ?
+              AND j.status IN (
                   'completed', 'failed', 'expired',
                   'unavailable', 'virtual_storyteller', 'not_audiobook'
               )
-            ORDER BY COALESCE(completed_at, created_at) DESC
+            ORDER BY COALESCE(j.completed_at, j.created_at) DESC
             LIMIT 50
             """,
             (user_id, cutoff),

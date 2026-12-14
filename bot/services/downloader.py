@@ -60,8 +60,10 @@ class YabookDownloaderService:
         duration: str | None = None
         narrator: str | None = None
         reviews: str | None = None
+        metadata_json: dict | None = None
         metadata = payload.get("metadata")
         if isinstance(metadata, dict):
+            metadata_json = metadata
             title = str(metadata.get("title") or title or "") or None
             author = str(metadata.get("author") or "") or None
             rating = str(metadata.get("rating") or "") or None
@@ -77,48 +79,9 @@ class YabookDownloaderService:
             reviews = str(metadata.get("reviews") or "") or None
         for line in output.splitlines():
             line = line.strip()
-            if "Загрузка книги:" in line:
-                title = line.split("Загрузка книги:", 1)[1].strip()
-            elif "Загрузка аудиокниги:" in line:
-                title = line.split("Загрузка аудиокниги:", 1)[1].strip()
-            elif "Автор:" in line:
-                author = line.split("Автор:", 1)[1].strip()
-            elif "Рейтинг:" in line:
-                rating = line.split("Рейтинг:", 1)[1].strip()
-            elif "Описание:" in line:
-                description = line.split("Описание:", 1)[1].strip()
-            elif "Обложка:" in line:
-                cover_url = line.split("Обложка:", 1)[1].strip()
-            elif "Серия:" in line:
-                series = line.split("Серия:", 1)[1].strip()
-            elif "Издатель:" in line:
-                publisher = line.split("Издатель:", 1)[1].strip()
-            elif "ISBN:" in line:
-                isbn = line.split("ISBN:", 1)[1].strip()
-            elif "Жанры:" in line:
-                genres = line.split("Жанры:", 1)[1].strip()
-            elif "Год:" in line:
-                year = line.split("Год:", 1)[1].strip()
-            elif "Длительность:" in line:
-                duration = line.split("Длительность:", 1)[1].strip()
-            elif "Рассказчик:" in line:
-                narrator = line.split("Рассказчик:", 1)[1].strip()
-            elif "Отзывы:" in line:
-                reviews = line.split("Отзывы:", 1)[1].strip()
             if line and progress_callback is not None:
                 progress_callback(line)
 
-        lowered_output = output.lower()
-        recognition_error_markers = (
-            "не удалось распознать ссылку",
-            "could not recognize link",
-            "unable to recognize link",
-            "не удалось распознать uuid",
-        )
-        if any(marker in lowered_output for marker in recognition_error_markers):
-            raise DownloaderLinkRecognitionError(
-                "The Yandex URL was not recognized by the downloader."
-            )
         file_path = Path(str(payload.get("file_path") or ""))
         try:
             file_path = file_path.resolve()
@@ -144,4 +107,5 @@ class YabookDownloaderService:
         setattr(file_path, "__yabook_duration__", duration)
         setattr(file_path, "__yabook_narrator__", narrator)
         setattr(file_path, "__yabook_reviews__", reviews)
+        setattr(file_path, "__yabook_metadata__", metadata_json)
         return file_path

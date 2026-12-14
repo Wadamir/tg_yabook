@@ -188,6 +188,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 duration=getattr(audiobook_path, "__yabook_duration__", None),
                 narrator=getattr(audiobook_path, "__yabook_narrator__", None),
                 reviews=getattr(audiobook_path, "__yabook_reviews__", None),
+                metadata=getattr(audiobook_path, "__yabook_metadata__", None),
             )
             database.save_download_url(
                 download_url=str(job["url"]),
