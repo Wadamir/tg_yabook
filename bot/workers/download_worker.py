@@ -12,6 +12,7 @@ from bot.i18n.helpers import tr_user
 from bot.services.file_server import build_signed_download_url
 from bot.services.download import (
     DownloaderLinkRecognitionError,
+    DownloaderServiceError,
     YabookDownloadService,
 )
 from bot.services.download_result import DownloadResult
@@ -70,6 +71,8 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         progress_variant = 0
         progress_status = "reading_info"
         progress_title = ""
+        progress_extra = ""
+        progress_updates_enabled = True
 
         before_files = {
             path.resolve()
@@ -80,18 +83,26 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         }
 
         async def edit_progress(text: str) -> None:
-            nonlocal progress_text
+            nonlocal progress_text, progress_message_id
+            if not progress_updates_enabled:
+                return
             if progress_message_id is None or text == progress_text:
                 return
-            recipients = [
-                (user_id, int(progress_message_id))
-            ] if progress_message_id is not None else []
+            recipients = []
+            seen_recipients = set()
+            if progress_message_id is not None:
+                recipients.append((user_id, int(progress_message_id)))
+                seen_recipients.add((user_id, int(progress_message_id)))
             for subscriber in database.get_job_subscribers(job_id):
                 subscriber_message_id = subscriber["progress_message_id"]
                 if subscriber_message_id is not None:
-                    recipients.append(
-                        (int(subscriber["user_id"]), int(subscriber_message_id))
+                    recipient = (
+                        int(subscriber["user_id"]),
+                        int(subscriber_message_id),
                     )
+                    if recipient not in seen_recipients:
+                        recipients.append(recipient)
+                        seen_recipients.add(recipient)
             for recipient_user_id, recipient_message_id in recipients:
                 try:
                     await bot.edit_message_text(
@@ -100,7 +111,38 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                         text=text,
                     )
                 except TelegramBadRequest as exc:
-                    if "message is not modified" not in str(exc).lower():
+                    error_text = str(exc).lower()
+                    if "message is not modified" in error_text:
+                        progress_text = text
+                        continue
+                    if any(
+                        marker in error_text
+                        for marker in (
+                            "message to edit not found",
+                            "message_id_invalid",
+                            "message can't be edited",
+                        )
+                    ):
+                        try:
+                            replacement = await bot.send_message(
+                                chat_id=recipient_user_id,
+                                text=text,
+                            )
+                            if recipient_user_id == user_id:
+                                progress_message_id = replacement.message_id
+                                database.set_progress_message_id(
+                                    job_id,
+                                    replacement.message_id,
+                                )
+                            else:
+                                database.set_job_subscriber_progress_message_id(
+                                    job_id,
+                                    recipient_user_id,
+                                    replacement.message_id,
+                                )
+                        except TelegramBadRequest:
+                            pass
+                    else:
                         logger.warning(
                             "[worker] progress update failed job_id={} user_id={} error={}",
                             job_id,
@@ -161,17 +203,19 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                             size=f"{size_mb:.1f} MB",
                         )
                 base = tr_user(user_id, progress_status)
-                await edit_progress(f"{base}{size_text}\n\n{variant}")
+                await edit_progress(
+                    f"{base}{progress_extra}{size_text}\n\n{variant}"
+                )
 
         heartbeat_task = asyncio.create_task(heartbeat())
         await edit_progress(progress_text)
 
         def downloader_progress(
             stage: str = "reading_info",
-            done: int | None = None,
-            total: int | None = None,
+            data: dict | None = None,
         ) -> None:
-            nonlocal progress_status
+            nonlocal progress_status, progress_extra
+            data = data or {}
             if stage in {
                 "reading_info",
                 "downloading_chapters",
@@ -181,13 +225,33 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             else:
                 progress_status = "reading_info"
             text = tr_user(user_id, progress_status)
+            progress_extra = ""
+            done = data.get("done")
+            total = data.get("total")
             if stage == "downloading_chapters" and done is not None and total:
-                text += "\n" + tr_user(
+                progress_extra += "\n" + tr_user(
                     user_id,
                     "chapters_downloaded",
                     done=done,
                     total=total,
                 )
+            downloaded_bytes = data.get("downloaded_bytes")
+            if isinstance(downloaded_bytes, (int, float)) and downloaded_bytes > 0:
+                progress_extra += "\n" + tr_user(
+                    user_id,
+                    "download_progress",
+                    amount=f"{downloaded_bytes / 1024 / 1024:.1f} MB",
+                )
+            eta_seconds = data.get("eta_seconds")
+            if isinstance(eta_seconds, (int, float)) and eta_seconds >= 0:
+                eta = int(round(eta_seconds))
+                eta_text = f"{eta // 60}:{eta % 60:02d}" if eta >= 60 else f"{eta}s"
+                progress_extra += "\n" + tr_user(
+                    user_id,
+                    "download_eta",
+                    eta=eta_text,
+                )
+            text += progress_extra
             asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
         def metadata_progress(metadata: dict) -> None:
@@ -230,8 +294,10 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                     audiobook_path,
                     job["id"],
                 )
+                progress_updates_enabled = False
                 heartbeat_task.cancel()
                 return
+            progress_updates_enabled = False
             progress_code = download_result.progress_code
             if progress_code in {
                 "downloading_chapters",
@@ -363,10 +429,17 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 (time.perf_counter() - job_started) * 1000,
             )
         except Exception as exc:
+            progress_updates_enabled = False
+            downloader_error_code = (
+                exc.error_code
+                if isinstance(exc, DownloaderServiceError)
+                else "unexpected_error"
+            )
             logger.exception(
-                "[worker] job failed job_id={} user_id={} error={}",
+                "[worker] job failed job_id={} user_id={} error_code={} error={}",
                 job["id"],
                 job["user_id"],
+                downloader_error_code,
                 exc,
             )
             if isinstance(exc, DownloaderLinkRecognitionError):

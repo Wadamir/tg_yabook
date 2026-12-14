@@ -23,7 +23,7 @@ help:
 
 build-downloader:
 	docker build -t yabook-downloader \
-		https://github.com/Wadamir/YaBooks_downloader.git#feature/ndjson-progress
+		https://github.com/Wadamir/YaBooks_downloader.git#main
 
 up: build-downloader
 	docker compose up -d --build

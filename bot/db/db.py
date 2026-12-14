@@ -195,6 +195,22 @@ class Database:
         )
         self.connection.commit()
 
+    def set_job_subscriber_progress_message_id(
+        self,
+        job_id: int,
+        user_id: int,
+        message_id: int,
+    ) -> None:
+        self.connection.execute(
+            """
+            UPDATE download_job_subscribers
+            SET progress_message_id = ?
+            WHERE job_id = ? AND user_id = ?
+            """,
+            (message_id, job_id, user_id),
+        )
+        self.connection.commit()
+
     def save_download_parameters(
         self,
         parameters: dict[str, str],

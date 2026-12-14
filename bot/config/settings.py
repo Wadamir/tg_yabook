@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     download_parameter_keys: str = "utm_place,utm_source,utm_medium,utm_campaign"
     worker_max_attempts: int = 3
     downloader_api_token: str = ""
+    yabook_auth_token: str = ""
     downloader_max_parallel: int = 1
     downloader_memory_limit: str = "2g"
     downloader_cpu_quota: int = 150000

@@ -14,6 +14,12 @@ class DownloaderLinkRecognitionError(RuntimeError):
     pass
 
 
+class DownloaderServiceError(RuntimeError):
+    def __init__(self, message: str, error_code: str = "unexpected_error"):
+        super().__init__(message)
+        self.error_code = error_code
+
+
 class YabookDownloadService:
     def __init__(self):
         self.yabook_dir = Path(settings.yabook_dir)
@@ -37,7 +43,7 @@ class YabookDownloadService:
     def download_book(
         self,
         url: str,
-        progress_callback: Callable[[str, int | None, int | None], None] | None = None,
+        progress_callback: Callable[[str, dict], None] | None = None,
         metadata_callback: Callable[[dict], None] | None = None,
     ) -> DownloadResult:
         logger.info(
@@ -51,74 +57,65 @@ class YabookDownloadService:
         async def run_download() -> dict:
             timeout = aiohttp.ClientTimeout(total=settings.download_timeout)
             async with aiohttp.ClientSession(timeout=timeout) as session:
-                try:
-                    async with session.post(
-                        f"{settings.downloader_url.rstrip('/')}/download/stream",
-                        json={"url": url},
-                        headers={
-                            "Authorization": f"Bearer {settings.downloader_api_token}",
-                        },
-                    ) as response:
-                        if response.status == 200:
-                            payload: dict = {}
-                            metadata: dict = {}
-                            buffer = ""
-                            async for raw_chunk in response.content.iter_chunked(1024):
-                                if not raw_chunk:
-                                    continue
-                                buffer += raw_chunk.decode("utf-8", errors="replace")
-                                while "\n" in buffer:
-                                    raw_line, buffer = buffer.split("\n", 1)
-                                    if not raw_line:
-                                        continue
-                                    try:
-                                        event = json.loads(raw_line.strip())
-                                    except json.JSONDecodeError:
-                                        continue
-                                    if not isinstance(event, dict):
-                                        continue
-                                    event_name = str(event.get("event") or "")
-                                    if event_name == "progress":
-                                        stage = str(event.get("stage") or "")
-                                        if stage and progress_callback is not None:
-                                            progress_callback(
-                                                stage,
-                                                event.get("done"),
-                                                event.get("total"),
-                                            )
-                                    elif event_name == "metadata":
-                                        metadata = event
-                                        if metadata_callback is not None:
-                                            metadata_callback(event)
-                                    elif event_name == "failed":
-                                        raise RuntimeError(
-                                            str(event.get("error") or "Downloader service failed.")
-                                        )
-                                    elif event_name == "completed":
-                                        payload = event
-                            if payload:
-                                if metadata:
-                                    payload["metadata"] = metadata
-                                return payload
-                except aiohttp.ClientResponseError:
-                    pass
-
                 async with session.post(
-                    f"{settings.downloader_url.rstrip('/')}/download",
+                    f"{settings.downloader_url.rstrip('/')}/download/stream",
                     json={"url": url},
                     headers={
                         "Authorization": f"Bearer {settings.downloader_api_token}",
                     },
                 ) as response:
-                    payload = await response.json()
                     if response.status != 200:
+                        payload = await response.json()
                         raise RuntimeError(
                             str(payload.get("error") or "Downloader service failed.")
                         )
+                    payload: dict = {}
+                    metadata: dict = {}
+                    buffer = ""
+                    progress_code = "reading_info"
+                    async for raw_chunk in response.content.iter_chunked(1024):
+                        if not raw_chunk:
+                            continue
+                        buffer += raw_chunk.decode("utf-8", errors="replace")
+                        while "\n" in buffer:
+                            raw_line, buffer = buffer.split("\n", 1)
+                            if not raw_line:
+                                continue
+                            try:
+                                event = json.loads(raw_line.strip())
+                            except json.JSONDecodeError:
+                                continue
+                            if not isinstance(event, dict):
+                                continue
+                            event_name = str(event.get("event") or "")
+                            if event_name == "progress":
+                                stage = str(event.get("stage") or "")
+                                if stage:
+                                    progress_code = stage
+                                if stage and progress_callback is not None:
+                                    progress_callback(stage, event)
+                            elif event_name == "metadata":
+                                metadata = event
+                                if metadata_callback is not None:
+                                    metadata_callback(event)
+                            elif event_name == "failed":
+                                raise DownloaderServiceError(
+                                    str(event.get("error") or "Downloader service failed."),
+                                    str(event.get("error_code") or "download_failed"),
+                                )
+                            elif event_name == "completed":
+                                payload = event
+                    if not payload:
+                        raise DownloaderServiceError(
+                            "Downloader stream ended without a completed event.",
+                            "download_failed",
+                        )
+                    if metadata:
+                        payload["metadata"] = metadata
+                    payload.setdefault("progress_code", progress_code)
                     return payload
 
         payload = asyncio.run(run_download())
-        output = str(payload.get("output") or "")
         progress_code = str(payload.get("progress_code") or "reading_info")
         metadata_json = payload.get("metadata")
         if not isinstance(metadata_json, dict):
@@ -137,17 +134,6 @@ class YabookDownloadService:
         duration = str((metadata_json or {}).get("duration") or "") or None
         narrator = str((metadata_json or {}).get("narrator") or "") or None
         reviews = str((metadata_json or {}).get("reviews") or "") or None
-
-        for line in output.splitlines():
-            line = line.strip()
-            if line and progress_callback is not None:
-                stage = "reading_info"
-                lowered = line.lower()
-                if "скачивание глав" in lowered or "downloading chapters" in lowered:
-                    stage = "downloading_chapters"
-                elif "объединение глав" in lowered or "merging" in lowered:
-                    stage = "merging_audiobook"
-                progress_callback(stage, None, None)
 
         file_path = Path(str(payload.get("file_path") or "")).resolve()
         try:
