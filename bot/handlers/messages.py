@@ -34,7 +34,7 @@ from bot.admin.stats import (
     build_system_info_text,
     build_users_stats_text,
 )
-from bot.utils.files import encode_relative_path, list_m4b_files
+from bot.utils.files import list_m4b_files
 
 router = Router(name="messages")
 
@@ -161,7 +161,6 @@ async def handle_text(message: Message) -> None:
                         f'   <a href="{escape(item["signed_url"], quote=True)}">'
                         f'{tr_user(user_id, "file_link")}</a>'
                     )
-                    encoded_path = encode_relative_path(str(item["relative_path"]))
                     keyboard_rows.append([
                         InlineKeyboardButton(
                             text=f"🔗 {index}",
@@ -169,11 +168,11 @@ async def handle_text(message: Message) -> None:
                         ),
                         InlineKeyboardButton(
                             text=f"🗑 {index}",
-                            callback_data=f"file_delete_request:{encoded_path}",
+                            callback_data=f"file_delete_request:{index}",
                         ),
                         InlineKeyboardButton(
                             text=f"✏️ {index}",
-                            callback_data=f"file_rename_hint:{encoded_path}",
+                            callback_data=f"file_rename_hint:{index}",
                         ),
                     ])
                 report = "\n".join(lines)

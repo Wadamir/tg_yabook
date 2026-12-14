@@ -15,10 +15,21 @@ from bot.i18n.helpers import tr_user
 from bot.i18n.service import is_supported_lang
 from bot.keyboards.main import main_keyboard
 from bot.utils.access import is_admin_user, is_allowed_user
-from bot.utils.files import decode_relative_path, delete_m4b_file
+from bot.utils.files import delete_m4b_file, list_m4b_files
 
 router = Router(name="callbacks")
 database: Database | None = None
+
+
+def _file_at_callback_index(data: str) -> dict | None:
+    try:
+        index = int((data or "").split(":", 1)[1])
+    except (IndexError, ValueError):
+        return None
+    files = list_m4b_files(limit=20)
+    if index < 1 or index > len(files):
+        return None
+    return files[index - 1]
 
 
 def configure_callbacks(db: Database) -> None:
@@ -110,7 +121,10 @@ async def file_delete_request(callback: CallbackQuery) -> None:
         await callback.answer(tr_user(callback.from_user.id, "access_denied"))
         return
     await callback.answer()
-    encoded_path = (callback.data or "").split(":", 1)[1]
+    file_index = (callback.data or "").split(":", 1)[1]
+    if _file_at_callback_index(callback.data or "") is None:
+        await callback.answer("File is no longer available.", show_alert=True)
+        return
     if callback.message:
         accessible_message = cast(Message, callback.message)
         await accessible_message.edit_text(
@@ -123,11 +137,11 @@ async def file_delete_request(callback: CallbackQuery) -> None:
                                 callback.from_user.id,
                                 "file_delete_confirm_yes",
                             ),
-                            callback_data=f"file_delete_confirm:{encoded_path}",
+                            callback_data=f"file_delete_confirm:{file_index}",
                         ),
                         InlineKeyboardButton(
                             text="Cancel",
-                            callback_data=f"file_delete_cancel:{encoded_path}",
+                            callback_data=f"file_delete_cancel:{file_index}",
                         ),
                     ]
                 ]
@@ -141,8 +155,11 @@ async def file_delete_confirm(callback: CallbackQuery) -> None:
         await callback.answer(tr_user(callback.from_user.id, "access_denied"))
         return
     await callback.answer()
-    encoded_path = (callback.data or "").split(":", 1)[1]
-    relative_path = decode_relative_path(encoded_path)
+    file_item = _file_at_callback_index(callback.data or "")
+    if file_item is None:
+        await callback.answer("File is no longer available.", show_alert=True)
+        return
+    relative_path = str(file_item["relative_path"])
     try:
         delete_m4b_file(relative_path)
     except Exception as exc:
