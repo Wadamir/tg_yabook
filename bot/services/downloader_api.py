@@ -20,6 +20,13 @@ cancelled_downloader_containers: set[str] = set()
 active_containers_lock = threading.Lock()
 
 
+def downloader_log_dir() -> Path:
+    configured_dir = settings.downloader_log_dir.strip()
+    if configured_dir:
+        return Path(configured_dir).resolve()
+    return Path(settings.yabook_dir).resolve() / "logs" / "downloader"
+
+
 def persist_downloader_log(
     url: str,
     status_code: int,
@@ -29,7 +36,7 @@ def persist_downloader_log(
 ) -> Path | None:
     if not settings.downloader_log_enabled:
         return None
-    log_dir = Path(settings.downloader_log_dir).resolve()
+    log_dir = downloader_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     log_path = log_dir / f"{timestamp}-{status_code}.log"
@@ -671,7 +678,7 @@ async def latest_download_log(request: web.Request) -> web.Response:
         or not hmac.compare_digest(authorization, expected)
     ):
         return web.json_response({"error": "Unauthorized."}, status=401)
-    log_dir = Path(settings.downloader_log_dir).resolve()
+    log_dir = downloader_log_dir()
     if not log_dir.is_dir():
         return web.json_response({"log": None})
     log_files = sorted(
