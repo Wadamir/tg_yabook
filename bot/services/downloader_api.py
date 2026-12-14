@@ -4,6 +4,7 @@ import json
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 import docker
@@ -17,6 +18,40 @@ download_semaphore = asyncio.Semaphore(settings.downloader_max_parallel)
 active_downloader_containers: set[str] = set()
 cancelled_downloader_containers: set[str] = set()
 active_containers_lock = threading.Lock()
+
+
+def persist_downloader_log(
+    url: str,
+    status_code: int,
+    stdout_output: str,
+    stderr_output: str,
+    oom_killed: bool,
+) -> Path:
+    log_dir = Path(settings.downloader_log_dir).resolve()
+    log_dir.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    log_path = log_dir / f"{timestamp}-{status_code}.log"
+    suffix = 1
+    while log_path.exists():
+        log_path = log_dir / f"{timestamp}-{status_code}-{suffix}.log"
+        suffix += 1
+    log_path.write_text(
+        "\n".join([
+            f"timestamp={datetime.now().isoformat(timespec='seconds')}",
+            f"url={url}",
+            f"status_code={status_code}",
+            f"oom_killed={str(oom_killed).lower()}",
+            "",
+            "[stdout]",
+            stdout_output,
+            "",
+            "[stderr]",
+            stderr_output,
+        ]),
+        encoding="utf-8",
+        errors="replace",
+    )
+    return log_path
 
 
 def progress_code_for_output(output: str) -> str:
@@ -163,8 +198,21 @@ async def run_downloader_container_stream(
                         if event is not None:
                             events.append(event)
                             event_callback(event)
-
-            return status_code, "\n".join(output_lines), events
+            output = "\n".join(output_lines)
+            log_path = persist_downloader_log(
+                url=url,
+                status_code=status_code,
+                stdout_output=output,
+                stderr_output=stderr_output,
+                oom_killed=oom_killed,
+            )
+            logger.info(
+                "[downloader-log] saved path={} status_code={} oom_killed={}",
+                log_path,
+                status_code,
+                oom_killed,
+            )
+            return status_code, output, events
         finally:
             if container is not None:
                 with active_containers_lock:
@@ -612,6 +660,34 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
     return response
 
 
+async def latest_download_log(request: web.Request) -> web.Response:
+    authorization = request.headers.get("Authorization", "")
+    expected = f"Bearer {settings.downloader_api_token}"
+    if (
+        not settings.downloader_api_token
+        or not hmac.compare_digest(authorization, expected)
+    ):
+        return web.json_response({"error": "Unauthorized."}, status=401)
+    log_dir = Path(settings.downloader_log_dir).resolve()
+    if not log_dir.is_dir():
+        return web.json_response({"log": None})
+    log_files = sorted(
+        (path for path in log_dir.glob("*.log") if path.is_file()),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    if not log_files:
+        return web.json_response({"log": None})
+    log_path = log_files[0]
+    return web.json_response({
+        "log": str(log_path),
+        "content": log_path.read_text(
+            encoding="utf-8",
+            errors="replace",
+        )[-20000:],
+    })
+
+
 async def cancel_downloads(request: web.Request) -> web.Response:
     authorization = request.headers.get("Authorization", "")
     expected = f"Bearer {settings.downloader_api_token}"
@@ -695,6 +771,7 @@ def main() -> None:
     app.router.add_post("/download/stream", download_stream)
     app.router.add_post("/metadata", metadata)
     app.router.add_post("/cancel", cancel_downloads)
+    app.router.add_post("/logs/latest", latest_download_log)
     web.run_app(app, host="0.0.0.0", port=8081)
 
 
