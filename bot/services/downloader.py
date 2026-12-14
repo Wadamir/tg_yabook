@@ -67,28 +67,34 @@ class YabookDownloaderService:
                         if response.status == 200:
                             payload: dict = {}
                             metadata: dict = {}
-                            async for raw_line in response.content:
-                                if not raw_line:
+                            buffer = ""
+                            async for raw_chunk in response.content.iter_chunked(1024):
+                                if not raw_chunk:
                                     continue
-                                try:
-                                    event = json.loads(raw_line.decode("utf-8").strip())
-                                except (UnicodeDecodeError, json.JSONDecodeError):
-                                    continue
-                                if not isinstance(event, dict):
-                                    continue
-                                event_name = str(event.get("event") or "")
-                                if event_name == "progress":
-                                    stage = str(event.get("stage") or "")
-                                    if stage and progress_callback is not None:
-                                        progress_callback(stage)
-                                elif event_name == "metadata":
-                                    metadata = event
-                                elif event_name == "failed":
-                                    raise RuntimeError(
-                                        str(event.get("error") or "Downloader service failed.")
-                                    )
-                                elif event_name == "completed":
-                                    payload = event
+                                buffer += raw_chunk.decode("utf-8", errors="replace")
+                                while "\n" in buffer:
+                                    raw_line, buffer = buffer.split("\n", 1)
+                                    if not raw_line:
+                                        continue
+                                    try:
+                                        event = json.loads(raw_line.strip())
+                                    except json.JSONDecodeError:
+                                        continue
+                                    if not isinstance(event, dict):
+                                        continue
+                                    event_name = str(event.get("event") or "")
+                                    if event_name == "progress":
+                                        stage = str(event.get("stage") or "")
+                                        if stage and progress_callback is not None:
+                                            progress_callback(stage)
+                                    elif event_name == "metadata":
+                                        metadata = event
+                                    elif event_name == "failed":
+                                        raise RuntimeError(
+                                            str(event.get("error") or "Downloader service failed.")
+                                        )
+                                    elif event_name == "completed":
+                                        payload = event
                             if payload:
                                 if metadata:
                                     payload["metadata"] = metadata

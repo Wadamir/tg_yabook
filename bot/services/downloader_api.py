@@ -65,10 +65,17 @@ async def run_downloader_container_stream(
                 stderr=True,
                 stream=True,
                 logs=True,
+                demux=True,
             )
             buffer = ""
             for chunk in stream:
-                text = chunk.decode("utf-8", errors="replace")
+                if isinstance(chunk, tuple):
+                    stdout_chunk, _ = chunk
+                    if stdout_chunk is None:
+                        continue
+                    text = stdout_chunk.decode("utf-8", errors="replace")
+                else:
+                    text = chunk.decode("utf-8", errors="replace")
                 buffer += text
                 while "\n" in buffer:
                     line, buffer = buffer.split("\n", 1)
@@ -282,6 +289,14 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
         headers={"Content-Type": "application/x-ndjson"},
     )
     await response.prepare(request)
+    await response.write(
+        b'{"event":"progress","stage":"reading_info"}\n'
+    )
+    logger.info(
+        "[downloader-stream] started url={} user_agent={}",
+        url,
+        request.headers.get("User-Agent", ""),
+    )
 
     queue: asyncio.Queue[dict | None] = asyncio.Queue()
     loop = asyncio.get_running_loop()
@@ -307,6 +322,12 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
             return
 
         if status_code != 0:
+            logger.warning(
+                "[downloader-stream] failed url={} status_code={} output={}",
+                url,
+                status_code,
+                output[-4000:],
+            )
             loop.call_soon_threadsafe(
                 queue.put_nowait,
                 {"event": "failed", "error": "Downloader container failed.", "output": output},
@@ -337,6 +358,11 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
                 found_path = fresh[0]
 
         if found_path is None:
+            logger.warning(
+                "[downloader-stream] file_not_found url={} output={}",
+                url,
+                output[-4000:],
+            )
             loop.call_soon_threadsafe(
                 queue.put_nowait,
                 {
@@ -354,6 +380,12 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
                     if event.get("event") == "metadata"
                 ),
                 {},
+            )
+            logger.info(
+                "[downloader-stream] completed url={} file={} size_bytes={}",
+                url,
+                found_path,
+                found_path.stat().st_size,
             )
             loop.call_soon_threadsafe(
                 queue.put_nowait,
