@@ -230,13 +230,22 @@ async def handle_text(message: Message) -> None:
             tr_user,
         )
         plan_name = tr_user(user_id, "plan_info_name")
+        reset_line = (
+            tr_user(
+                user_id,
+                "plan_reset_line",
+                reset_in=reset_text,
+            )
+            if reset_seconds > 0
+            else ""
+        )
         text_answer = tr_user(
             user_id,
             "plan_info",
             plan_name=plan_name,
             limit=limit,
             used=used,
-            reset_in=reset_text,
+            reset_line=reset_line,
         )
         if used >= limit:
             text_answer += tr_user(user_id, "plan_limit_reached")

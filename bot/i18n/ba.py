@@ -154,9 +154,9 @@ TEXTS = {
         "📦 <b>Сезҙең тариф</b>\n\n"
         "• Тариф: <b>{plan_name}</b>\n"
         "• Көндәлек лимит: <b>{limit}</b>\n"
-        "• Бөгөн ҡулланылды: <b>{used} / {limit}</b>\n"
-        "• Сығарылыу ваҡыты: <b>{reset_in}</b>"
+        "• Бөгөн ҡулланылды: <b>{used} / {limit}</b>{reset_line}"
     ),
+    "plan_reset_line": "\n• Сығарылыу ваҡыты: <b>{reset_in}</b>",
     "plan_info_name": "Стандарт",
     "plan_limit_reached": "\n\n🚫 <b>Көндәлек лимит тулды</b>",
     "plan_info_upgrade": "\n\n✨ Лимитты арттырыу өсөн тарифты күтәрегеҙ.",

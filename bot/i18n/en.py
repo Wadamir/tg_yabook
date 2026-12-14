@@ -157,9 +157,9 @@ TEXTS = {
         "📦 <b>Your plan</b>\n\n"
         "• Plan: <b>{plan_name}</b>\n"
         "• Daily limit: <b>{limit}</b>\n"
-        "• Used today: <b>{used} / {limit}</b>\n"
-        "• Reset in: <b>{reset_in}</b>"
+        "• Used today: <b>{used} / {limit}</b>{reset_line}"
     ),
+    "plan_reset_line": "\n• Reset in: <b>{reset_in}</b>",
     "plan_info_name": "Standard",
 
     "plan_limit_reached": "\n\n🚫 <b>Daily limit reached</b>",

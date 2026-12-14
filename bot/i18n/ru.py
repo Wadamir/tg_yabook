@@ -157,9 +157,9 @@ TEXTS = {
         "📦 <b>Ваш тариф</b>\n\n"
         "• Тариф: <b>{plan_name}</b>\n"
         "• Дневной лимит: <b>{limit}</b>\n"
-        "• Использовано сегодня: <b>{used} / {limit}</b>\n"
-        "• Сброс через: <b>{reset_in}</b>"
+        "• Использовано сегодня: <b>{used} / {limit}</b>{reset_line}"
     ),
+    "plan_reset_line": "\n• Сброс через: <b>{reset_in}</b>",
     "plan_info_name": "Стандарт",
 
     "plan_limit_reached": "\n\n🚫 <b>Дневной лимит исчерпан</b>",
