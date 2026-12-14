@@ -38,6 +38,8 @@ TEXTS = {
     "btn_users": "👥 Пользователи",
     "btn_downloads": "📥 Загрузки",
     "btn_files": "📁 Файлы",
+    "btn_reset_queue": "🗑 Сбросить очередь",
+    "queue_reset": "Очередь сброшена: отменено задач — {count}.",
     "files_title": "📁 <b>Скачанные файлы</b>",
     "btn_user_downloads": "📥 Мои загрузки",
     "user_downloads_title": "📥 <b>Ваши загрузки</b>",

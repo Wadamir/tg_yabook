@@ -68,6 +68,33 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         loop = asyncio.get_running_loop()
         progress_variant = 0
         progress_status = "reading_info"
+
+        if progress_message_id is not None:
+            try:
+                await bot.delete_message(
+                    chat_id=user_id,
+                    message_id=int(progress_message_id),
+                )
+            except TelegramBadRequest as exc:
+                logger.warning(
+                    "[worker] queue message delete failed job_id={} error={}",
+                    job_id,
+                    exc,
+                )
+        try:
+            progress_message = await bot.send_message(
+                chat_id=user_id,
+                text=progress_text,
+            )
+            progress_message_id = progress_message.message_id
+            database.set_progress_message_id(job_id, progress_message_id)
+        except TelegramBadRequest as exc:
+            logger.warning(
+                "[worker] progress message create failed job_id={} error={}",
+                job_id,
+                exc,
+            )
+            progress_message_id = None
         before_files = {
             path.resolve()
             for path in (
@@ -153,6 +180,14 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 downloader_progress,
             )
             audiobook_path = download_result.file_path
+            if not database.mark_completed(int(job["id"]), str(audiobook_path)):
+                logger.warning(
+                    "[worker] job was cancelled while downloading; file={} job_id={}",
+                    audiobook_path,
+                    job["id"],
+                )
+                heartbeat_task.cancel()
+                return
             progress_code = download_result.progress_code
             if progress_code in {
                 "downloading_chapters",
@@ -181,7 +216,6 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 tr_user,
             )
 
-            database.mark_completed(int(job["id"]), str(audiobook_path))
             database.set_job_metadata(
                 job_id,
                 title=download_result.title,

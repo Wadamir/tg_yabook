@@ -45,6 +45,9 @@ class Database:
             CREATE TABLE IF NOT EXISTS users (
                 user_id INTEGER PRIMARY KEY,
                 language TEXT,
+                first_name TEXT,
+                last_name TEXT,
+                username TEXT,
                 registered_at REAL NOT NULL,
                 last_seen_at REAL NOT NULL
             );
@@ -111,6 +114,15 @@ class Database:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN progress_message_id INTEGER"
             )
+        user_columns = {
+            row["name"]
+            for row in self.connection.execute("PRAGMA table_info(users)").fetchall()
+        }
+        for column in ("first_name", "last_name", "username"):
+            if column not in user_columns:
+                self.connection.execute(
+                    f"ALTER TABLE users ADD COLUMN {column} TEXT"
+                )
         if "parameter_url" not in columns:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN parameter_url TEXT"
@@ -563,6 +575,22 @@ class Database:
             (time.time(),),
         ).fetchone()
 
+    def reset_queue(self) -> int:
+        now = time.time()
+        cursor = self.connection.execute(
+            """
+            UPDATE download_jobs
+            SET status = 'failed',
+                started_at = NULL,
+                completed_at = COALESCE(completed_at, ?),
+                error = 'Cancelled by administrator'
+            WHERE status IN ('queued', 'processing')
+            """,
+            (now,),
+        )
+        self.connection.commit()
+        return cursor.rowcount
+
     def reset_processing_jobs(self, max_attempts: int = 3) -> int:
         cursor = self.connection.execute(
             """
@@ -599,7 +627,7 @@ class Database:
         self.connection.commit()
         return cursor.rowcount == 1
 
-    def mark_completed(self, job_id: int, file_path: str) -> None:
+    def mark_completed(self, job_id: int, file_path: str) -> bool:
         self.connection.execute(
             """
             UPDATE download_jobs
@@ -607,11 +635,15 @@ class Database:
                 file_path = ?,
                 completed_at = ?,
                 error = NULL
-            WHERE id = ?
+            WHERE id = ? AND status = 'processing'
             """,
             (file_path, time.time(), job_id),
         )
         self.connection.commit()
+        return self.connection.execute(
+            "SELECT status FROM download_jobs WHERE id = ?",
+            (job_id,),
+        ).fetchone()["status"] == "completed"
 
     def set_job_title(self, job_id: int, title: str) -> None:
         self.connection.execute(
@@ -965,7 +997,13 @@ class Database:
         )
         self.connection.commit()
 
-    def register_user(self, user_id: int) -> bool:
+    def register_user(
+        self,
+        user_id: int,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        username: str | None = None,
+    ) -> bool:
         now = time.time()
         existing = self.connection.execute(
             "SELECT 1 FROM users WHERE user_id = ?",
@@ -973,11 +1011,18 @@ class Database:
         ).fetchone()
         self.connection.execute(
             """
-            INSERT INTO users (user_id, language, registered_at, last_seen_at)
-            VALUES (?, NULL, ?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET last_seen_at = excluded.last_seen_at
+            INSERT INTO users (
+                user_id, language, first_name, last_name, username,
+                registered_at, last_seen_at
+            )
+            VALUES (?, NULL, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                first_name = excluded.first_name,
+                last_name = excluded.last_name,
+                username = excluded.username,
+                last_seen_at = excluded.last_seen_at
             """,
-            (user_id, now, now),
+            (user_id, first_name, last_name, username, now, now),
         )
         self.connection.commit()
         return existing is None
@@ -1054,6 +1099,9 @@ class Database:
             """
             SELECT u.user_id,
                    u.language,
+                   u.first_name,
+                   u.last_name,
+                   u.username,
                    u.last_seen_at,
                    COUNT(j.id) AS jobs
             FROM users u

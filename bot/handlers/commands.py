@@ -35,7 +35,12 @@ async def start(message: Message) -> None:
         message.from_user.username or "",
     )
     if database is not None:
-        is_new = database.register_user(user_id)
+        is_new = database.register_user(
+            user_id,
+            first_name=message.from_user.first_name,
+            last_name=message.from_user.last_name,
+            username=message.from_user.username,
+        )
     else:
         is_new = True
 

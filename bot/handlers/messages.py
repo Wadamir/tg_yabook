@@ -35,6 +35,7 @@ from bot.admin.stats import (
     build_users_stats_text,
 )
 from bot.utils.files import list_m4b_files
+from bot.services.downloader import YabookDownloaderService
 
 router = Router(name="messages")
 
@@ -106,6 +107,7 @@ async def handle_text(message: Message) -> None:
     downloads_text = tr_user(user_id, "btn_downloads")
     system_status_text = tr_user(user_id, "btn_system_status")
     files_text = tr_user(user_id, "btn_files")
+    reset_queue_text = tr_user(user_id, "btn_reset_queue")
     text = (message.text or "").strip()
 
     if is_admin(user_id) and text == admin_mode_text:
@@ -120,6 +122,16 @@ async def handle_text(message: Message) -> None:
         await message.answer(
             tr_user(user_id, "user_mode_enabled"),
             reply_markup=main_keyboard(user_id),
+        )
+        return
+    if is_admin(user_id) and text == reset_queue_text:
+        if database is None:
+            await message.answer(tr_user(user_id, "internal_error"))
+            return
+        reset_count = database.reset_queue()
+        await message.answer(
+            tr_user(user_id, "queue_reset", count=reset_count),
+            reply_markup=main_keyboard(user_id, admin_mode=True),
         )
         return
     if is_admin(user_id) and text in {
@@ -439,6 +451,18 @@ async def handle_text(message: Message) -> None:
 
     canonical_url = available_url
     slug = extract_yandex_slug(canonical_url)
+    metadata_title = None
+    try:
+        metadata = YabookDownloaderService().get_metadata(canonical_url)
+        if metadata:
+            metadata_title = str(metadata.get("title") or "").strip() or None
+    except Exception as exc:
+        logger.warning(
+            "[metadata] failed to read before queue user_id={} url={} error={}",
+            user_id,
+            canonical_url,
+            exc,
+        )
     parameters = extract_url_parameters(url)
     if parameters:
         database.save_download_parameters(parameters)
@@ -558,6 +582,7 @@ async def handle_text(message: Message) -> None:
         parameter_url=downloader_url,
         slug=slug,
         daily_limit=settings.daily_download_limit,
+        title=metadata_title,
     )
     if job_id is None:
         await message.answer(

@@ -38,6 +38,8 @@ TEXTS = {
     "btn_users": "👥 Ҡулланыусылар",
     "btn_downloads": "📥 Күсереп алыуҙар",
     "btn_files": "📁 Файлдар",
+    "btn_reset_queue": "🗑 Сиратты ташларға",
+    "queue_reset": "Сират ташланды: {count} мәсьәлә туҡтатылды.",
     "files_title": "📁 <b>Күсереп алынған файлдар</b>",
     "btn_user_downloads": "📥 Минең күсереп алыуҙар",
     "user_downloads_title": "📥 <b>Һеҙҙең күсереп алыуҙар</b>",

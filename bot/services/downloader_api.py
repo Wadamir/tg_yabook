@@ -103,6 +103,63 @@ async def run_downloader_container_stream(
     return await asyncio.to_thread(execute)
 
 
+async def run_downloader_metadata_container(
+    yabook_dir: Path,
+    url: str,
+) -> tuple[int, dict | None]:
+    def execute() -> tuple[int, dict | None]:
+        client = docker.from_env()
+        container = None
+        metadata: dict | None = None
+        try:
+            container = client.containers.run(
+                settings.yabook_image,
+                command=["--json-events", "--metadata-only", url],
+                volumes={
+                    str(yabook_dir): {
+                        "bind": "/app",
+                        "mode": "rw",
+                    }
+                },
+                detach=True,
+                remove=False,
+                mem_limit=settings.downloader_memory_limit,
+                nano_cpus=settings.downloader_cpu_quota,
+                pids_limit=settings.downloader_pids_limit,
+            )
+            stream = container.attach(
+                stdout=True,
+                stderr=False,
+                stream=True,
+                logs=True,
+                demux=True,
+            )
+            buffer = ""
+            for chunk in stream:
+                if isinstance(chunk, tuple):
+                    stdout_chunk, _ = chunk
+                    if stdout_chunk is None:
+                        continue
+                    text = stdout_chunk.decode("utf-8", errors="replace")
+                else:
+                    text = chunk.decode("utf-8", errors="replace")
+                buffer += text
+                while "\n" in buffer:
+                    line, buffer = buffer.split("\n", 1)
+                    event = parse_ndjson_event(line)
+                    if event and event.get("event") == "metadata":
+                        metadata = event
+            wait_result = container.wait(timeout=120)
+            status_code = int(wait_result.get("StatusCode", 1))
+            return status_code, metadata
+        finally:
+            if container is not None:
+                container.remove(force=True)
+            client.close()
+
+    return await asyncio.to_thread(execute)
+
+
 async def run_downloader_container(
     yabook_dir: Path,
     url: str,
@@ -457,10 +514,56 @@ async def download_stream(request: web.Request) -> web.StreamResponse:
     return response
 
 
+async def metadata(request: web.Request) -> web.Response:
+    authorization = request.headers.get("Authorization", "")
+    expected = f"Bearer {settings.downloader_api_token}"
+    if (
+        not settings.downloader_api_token
+        or not hmac.compare_digest(authorization, expected)
+    ):
+        return web.json_response({"error": "Unauthorized."}, status=401)
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON."}, status=400)
+
+    url = str(payload.get("url") or "").strip()
+    if not url.startswith(
+        ("https://books.yandex.ru/audio/", "https://books.yandex.ru/audiobooks/")
+    ):
+        return web.json_response(
+            {"error": "Unsupported Yandex URL."},
+            status=400,
+        )
+
+    yabook_dir = Path(settings.yabook_dir).resolve()
+    try:
+        async with download_semaphore:
+            status_code, metadata = await run_downloader_metadata_container(
+                yabook_dir,
+                url,
+            )
+    except Exception as exc:
+        logger.exception("Downloader metadata error: {}", exc)
+        return web.json_response(
+            {"error": "Could not read audiobook metadata."},
+            status=500,
+        )
+
+    if status_code != 0 or metadata is None:
+        return web.json_response(
+            {"error": "Audiobook metadata unavailable."},
+            status=404,
+        )
+    return web.json_response({"metadata": metadata})
+
+
 def main() -> None:
     app = web.Application(client_max_size=1024 * 1024)
     app.router.add_post("/download", download)
     app.router.add_post("/download/stream", download_stream)
+    app.router.add_post("/metadata", metadata)
     web.run_app(app, host="0.0.0.0", port=8081)
 
 

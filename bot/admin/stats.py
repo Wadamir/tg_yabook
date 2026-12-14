@@ -41,10 +41,23 @@ def build_admin_stats_text(database: Database, language: str = "en") -> str:
 def build_users_stats_text(database: Database, language: str = "en") -> str:
     stats = database.get_admin_stats()
     top_users = database.get_user_stats()
-    top_lines = [
-        f"• <code>{row['user_id']}</code>: {row['jobs']} jobs"
-        for row in top_users
-    ]
+    top_lines: list[str] = []
+    for row in top_users:
+        names = " ".join(
+            value
+            for value in (
+                row["first_name"],
+                row["last_name"],
+            )
+            if value
+        ).strip()
+        username = f"@{row['username']}" if row["username"] else ""
+        identity = " | ".join(value for value in (names, username) if value)
+        fallback = f"<code>{row['user_id']}</code>"
+        top_lines.append(
+            f"• {identity or fallback}: "
+            f"{row['jobs']} jobs"
+        )
     top_text = "\n".join(top_lines) or "—"
     if language == "ru":
         return (

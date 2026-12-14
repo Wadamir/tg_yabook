@@ -38,6 +38,8 @@ TEXTS = {
     "btn_users": "👥 Users",
     "btn_downloads": "📥 Downloads",
     "btn_files": "📁 Files",
+    "btn_reset_queue": "🗑 Reset queue",
+    "queue_reset": "Queue reset: {count} tasks cancelled.",
     "files_title": "📁 <b>Downloaded files</b>",
     "btn_user_downloads": "📥 My Downloads",
     "user_downloads_title": "📥 <b>Your downloads</b>",
