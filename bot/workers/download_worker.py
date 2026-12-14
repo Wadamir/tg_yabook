@@ -69,6 +69,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         loop = asyncio.get_running_loop()
         progress_variant = 0
         progress_status = "reading_info"
+        progress_title = ""
 
         before_files = {
             path.resolve()
@@ -190,8 +191,11 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
         def metadata_progress(metadata: dict) -> None:
+            nonlocal progress_title
             title = str(metadata.get("title") or "").strip()
             author = str(metadata.get("author") or "").strip()
+            if title:
+                progress_title = title
             if title:
                 text = tr_user(
                     user_id,
@@ -416,6 +420,8 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 failed_title = str(job["title"] or "").strip()
                 if not failed_title:
                     failed_title = str(download_result.title or "").strip() if download_result else ""
+                if not failed_title:
+                    failed_title = progress_title
                 failed_text = tr_user(int(job["user_id"]), "failed_download")
                 if failed_title:
                     failed_text = f"{failed_text}\n\n• {failed_title}"
