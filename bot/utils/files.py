@@ -42,6 +42,8 @@ def list_m4b_files(limit: int = 20) -> list[dict]:
         stat = path.stat()
         relative = path.resolve().relative_to(books_dir)
         created_at = getattr(stat, "st_birthtime", stat.st_mtime)
+        with path.open("rb") as file:
+            sha256 = hashlib.sha256(file.read(1024 * 1024)).hexdigest()[:12]
         result.append({
             "path": str(path),
             "relative_path": relative.as_posix(),
@@ -50,7 +52,7 @@ def list_m4b_files(limit: int = 20) -> list[dict]:
             "created_at": created_at,
             "signed_url": build_signed_download_url(path),
             "slug": to_ascii_slug(path.stem),
-            "sha256": hashlib.sha256(path.read_bytes()[:1024 * 1024]).hexdigest()[:12],
+            "sha256": sha256,
         })
     return result
 
