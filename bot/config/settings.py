@@ -33,7 +33,6 @@ class Settings(BaseSettings):
     downloader_cpu_period: int = 100000
     downloader_pids_limit: int = 128
     downloader_log_enabled: bool = True
-    downloader_log_dir: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env", 

@@ -43,9 +43,7 @@ downloader-logs:
 	@LOG_DIR="/opt/yabook/logs/downloader"; \
 	if [ -f .env ]; then \
 		YABOOK_VALUE=$$(grep -E '^YABOOK_DIR=' .env | cut -d= -f2- | tr -d '"'); \
-		LOG_OVERRIDE=$$(grep -E '^DOWNLOADER_LOG_DIR=' .env | cut -d= -f2- | tr -d '"'); \
 		if [ -n "$$YABOOK_VALUE" ]; then LOG_DIR="$$YABOOK_VALUE/logs/downloader"; fi; \
-		if [ -n "$$LOG_OVERRIDE" ]; then LOG_DIR="$$LOG_OVERRIDE"; fi; \
 	fi; \
 	if [ ! -d "$$LOG_DIR" ] || [ -z "$$(find "$$LOG_DIR" -maxdepth 1 -type f \( -name '*.log' -o -name 'current.log' \) -print -quit)" ]; then \
 		echo "No downloader logs found in $$LOG_DIR"; \

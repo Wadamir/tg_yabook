@@ -69,8 +69,6 @@ YABOOK_DIR=/opt/yabook
 YABOOK_IMAGE=yabook-downloader
 DOWNLOAD_TIMEOUT=3600
 DOWNLOADER_LOG_ENABLED=true
-# Optional override; default: YABOOK_DIR/logs/downloader
-DOWNLOADER_LOG_DIR=
 ```
 
 The fields are loaded in `bot/config/settings.py`:
@@ -82,7 +80,6 @@ The fields are loaded in `bot/config/settings.py`:
 | `YABOOK_IMAGE` | No; defaults to `yabook-downloader` | Local downloader Docker image |
 | `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
 | `DOWNLOADER_LOG_ENABLED` | No; defaults to `true` | Store downloader stdout/stderr logs on disk |
-| `DOWNLOADER_LOG_DIR` | No | Optional override for the log directory. By default, logs are stored in `YABOOK_DIR/logs/downloader` |
 | `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Server retention time for downloaded files |
 | `PUBLIC_FILES_BASE_URL` | No; defaults to `http://127.0.0.1:8080` | Public or LAN base URL for downloadable `.m4b` links |
 | `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Minimum random share of downloads sent with a stored URL parameter |

@@ -69,6 +69,22 @@ def verify_local_dependencies() -> None:
         mybooks_dir,
     )
 
+    if settings.downloader_log_enabled:
+        log_dir = yabook_dir / "logs" / "downloader"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        test_path = log_dir / ".startup-write-test"
+        try:
+            test_path.write_text("ok", encoding="utf-8")
+            test_path.unlink()
+        except OSError as exc:
+            raise StartupCheckError(
+                f"Downloader log directory is not writable: {log_dir}"
+            ) from exc
+        logger.info(
+            "Yabook startup check: downloader log directory={} writable [success]",
+            log_dir,
+        )
+
 
 
 async def verify_startup_dependencies() -> None:

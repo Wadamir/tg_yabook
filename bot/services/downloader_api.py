@@ -21,9 +21,6 @@ active_containers_lock = threading.Lock()
 
 
 def downloader_log_dir() -> Path:
-    configured_dir = settings.downloader_log_dir.strip()
-    if configured_dir:
-        return Path(configured_dir).resolve()
     return Path(settings.yabook_dir).resolve() / "logs" / "downloader"
 
 
