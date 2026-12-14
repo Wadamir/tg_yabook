@@ -1112,6 +1112,45 @@ class Database:
             """
         ).fetchall()
 
+    def get_users_missing_profile(self) -> list[int]:
+        rows = self.connection.execute(
+            """
+            SELECT user_id
+            FROM users
+            WHERE first_name IS NULL
+               OR last_name IS NULL
+               OR username IS NULL
+            ORDER BY last_seen_at DESC
+            """
+        ).fetchall()
+        return [int(row["user_id"]) for row in rows]
+
+    def update_user_profile(
+        self,
+        user_id: int,
+        first_name: str | None,
+        last_name: str | None,
+        username: str | None,
+    ) -> None:
+        self.connection.execute(
+            """
+            UPDATE users
+            SET first_name = COALESCE(?, first_name),
+                last_name = COALESCE(?, last_name),
+                username = COALESCE(?, username),
+                last_seen_at = ?
+            WHERE user_id = ?
+            """,
+            (
+                first_name,
+                last_name,
+                username,
+                time.time(),
+                user_id,
+            ),
+        )
+        self.connection.commit()
+
     def get_download_stats(self) -> sqlite3.Row:
         return self.connection.execute(
             """

@@ -148,6 +148,22 @@ async def handle_text(message: Message) -> None:
         if text == stats_text:
             report = build_admin_stats_text(database, language)
         elif text == users_text:
+            if message.bot is not None:
+                for missing_user_id in database.get_users_missing_profile():
+                    try:
+                        chat = await message.bot.get_chat(missing_user_id)
+                        database.update_user_profile(
+                            missing_user_id,
+                            first_name=getattr(chat, "first_name", None),
+                            last_name=getattr(chat, "last_name", None),
+                            username=getattr(chat, "username", None),
+                        )
+                    except Exception as exc:
+                        logger.warning(
+                            "[profile-sync] unavailable user_id={} error={}",
+                            missing_user_id,
+                            exc,
+                        )
             report = build_users_stats_text(database, language)
         elif text == downloads_text:
             report = build_downloads_stats_text(database, language)
