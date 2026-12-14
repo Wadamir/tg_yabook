@@ -70,12 +70,14 @@ full-reset: clean
 		rm -f $(DB_FILE_PATH) $(DB_FILE_PATH)-wal $(DB_FILE_PATH)-shm; \
 		echo "Database state storage dropped successfully."; \
 	fi
+	$(MAKE) build-downloader
 	docker compose build --no-cache
 	docker compose up -d
 
 # Pull latest code and recreate containers without touching the database
 update:
 	git pull --rebase
+	$(MAKE) build-downloader
 	docker compose up -d --build --force-recreate
 
 # Recreate a single container so it re-reads .env
