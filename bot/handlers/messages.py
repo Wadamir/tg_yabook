@@ -380,6 +380,10 @@ async def handle_text(message: Message) -> None:
     original_url = canonical_url
     candidate_url, source_kind = build_download_url_candidate(canonical_url)
 
+    initial_progress = await message.answer(
+        tr_user(user_id, "reading_info")
+    )
+
     if source_kind == "audiobooks":
         audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
         logger.info(
@@ -484,17 +488,6 @@ async def handle_text(message: Message) -> None:
     canonical_url = available_url
     slug = extract_yandex_slug(canonical_url)
     metadata_title = None
-    try:
-        metadata = await YabookDownloaderService().get_metadata(canonical_url)
-        if metadata:
-            metadata_title = str(metadata.get("title") or "").strip() or None
-    except Exception as exc:
-        logger.warning(
-            "[metadata] failed to read before queue user_id={} url={} error={}",
-            user_id,
-            canonical_url,
-            exc,
-        )
     parameters = extract_url_parameters(url)
     if parameters:
         database.save_download_parameters(parameters)
@@ -507,10 +500,11 @@ async def handle_text(message: Message) -> None:
             settings.daily_download_limit,
             recent_jobs,
         )
-        await message.answer(
-            send_queue_full_message(database, user_id),
-            parse_mode="HTML",
-        )
+        limit_text = send_queue_full_message(database, user_id)
+        try:
+            await initial_progress.edit_text(limit_text, parse_mode="HTML")
+        except Exception:
+            await message.answer(limit_text, parse_mode="HTML")
         return
 
     inflight = (
@@ -519,9 +513,11 @@ async def handle_text(message: Message) -> None:
         else None
     )
     if inflight is not None:
-        await message.answer(
-            tr_user(user_id, "already_inflight"),
-        )
+        inflight_text = tr_user(user_id, "already_inflight")
+        try:
+            await initial_progress.edit_text(inflight_text)
+        except Exception:
+            await message.answer(inflight_text)
         return
 
     active_download = database.get_active_download(
@@ -537,10 +533,11 @@ async def handle_text(message: Message) -> None:
             daily_limit=settings.daily_download_limit,
         )
         if cached_job_id is None:
-            await message.answer(
-                send_queue_full_message(database, user_id),
-                parse_mode="HTML",
-            )
+            limit_text = send_queue_full_message(database, user_id)
+            try:
+                await initial_progress.edit_text(limit_text, parse_mode="HTML")
+            except Exception:
+                await message.answer(limit_text, parse_mode="HTML")
             return
         language = database.get_user_language(user_id) or "en"
         remaining_seconds = max(
@@ -558,15 +555,22 @@ async def handle_text(message: Message) -> None:
                 retention = f"{max(1, remaining_seconds // 60)} min"
             else:
                 retention = f"{hours:.1f} hours"
-        await message.answer(
-            tr_user(
-                user_id,
-                "download_link_ready",
-                url=str(active_download["public_url"]),
-                retention=retention,
-            ),
-            disable_web_page_preview=True,
+        link_text = tr_user(
+            user_id,
+            "download_link_ready",
+            url=str(active_download["public_url"]),
+            retention=retention,
         )
+        try:
+            await initial_progress.edit_text(
+                link_text,
+                disable_web_page_preview=True,
+            )
+        except Exception:
+            await message.answer(
+                link_text,
+                disable_web_page_preview=True,
+            )
         logger.info(
             "[cache] active download returned user_id={} url={} file={}",
             user_id,
@@ -617,10 +621,11 @@ async def handle_text(message: Message) -> None:
         title=metadata_title,
     )
     if job_id is None:
-        await message.answer(
-            send_queue_full_message(database, user_id),
-            parse_mode="HTML",
-        )
+        limit_text = send_queue_full_message(database, user_id)
+        try:
+            await initial_progress.edit_text(limit_text, parse_mode="HTML")
+        except Exception:
+            await message.answer(limit_text, parse_mode="HTML")
         return
     logger.info(
         "[parameter-policy] job_id={} canonical_url={} downloader_url={} target_percent={}",
@@ -645,16 +650,24 @@ async def handle_text(message: Message) -> None:
         eta_seconds,
         url,
     )
-    queue_message = await message.answer(
-        tr_user(
-            user_id,
-            "queue_position_eta",
-            position=position,
-            hours=hours,
-            minutes=minutes,
-            delay_apology=delay_apology,
-        ),
-        parse_mode="HTML",
+    queue_text = tr_user(
+        user_id,
+        "queue_position_eta",
+        position=position,
+        hours=hours,
+        minutes=minutes,
+        delay_apology=delay_apology,
     )
+    try:
+        await initial_progress.edit_text(
+            queue_text,
+            parse_mode="HTML",
+        )
+        queue_message = initial_progress
+    except Exception:
+        queue_message = await message.answer(
+            queue_text,
+            parse_mode="HTML",
+        )
     if database is not None:
         database.set_progress_message_id(job_id, queue_message.message_id)
