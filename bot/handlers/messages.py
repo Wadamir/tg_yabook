@@ -146,35 +146,27 @@ async def handle_text(message: Message) -> None:
                 keyboard = None
             else:
                 lines = [tr_user(user_id, "files_title")]
+                table_rows = [tr_user(user_id, "files_table_header")]
                 keyboard_rows: list[list[InlineKeyboardButton]] = []
                 for index, item in enumerate(files, start=1):
                     created = datetime.fromtimestamp(
                         item["created_at"],
                     ).strftime("%Y-%m-%d %H:%M")
-                    size_mb = item["size_bytes"] / 1024 / 1024
                     relative = escape(str(item["relative_path"]))
-                    lines.append(
-                        f"{index}. <code>{relative}</code>\n"
-                        f"   {created} | {size_mb:.1f} MB"
-                    )
-                    lines.append(
-                        f'   <a href="{escape(item["signed_url"], quote=True)}">'
-                        f'{tr_user(user_id, "file_link")}</a>'
-                    )
+                    table_rows.append(f"{index}. {relative} - {created}")
                     keyboard_rows.append([
                         InlineKeyboardButton(
-                            text=f"🔗 {index}",
+                            text=f"🔗 {tr_user(user_id, 'file_get_link')} {index}",
                             url=item["signed_url"],
                         ),
                         InlineKeyboardButton(
-                            text=f"🗑 {index}",
+                            text=f"🗑 {tr_user(user_id, 'file_delete_disk')} {index}",
                             callback_data=f"file_delete_request:{index}",
                         ),
-                        InlineKeyboardButton(
-                            text=f"✏️ {index}",
-                            callback_data=f"file_rename_hint:{index}",
-                        ),
                     ])
+                lines.append("<pre>")
+                lines.extend(table_rows)
+                lines.append("</pre>")
                 report = "\n".join(lines)
                 keyboard = InlineKeyboardMarkup(inline_keyboard=keyboard_rows)
         else:
