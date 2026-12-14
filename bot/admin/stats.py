@@ -52,7 +52,7 @@ def build_users_stats_text(database: Database, language: str = "en") -> str:
             if value
         ).strip()
         username = f"@{row['username']}" if row["username"] else ""
-        identity = " | ".join(value for value in (names, username) if value)
+        identity = names or username
         fallback = f"<code>{row['user_id']}</code>"
         top_lines.append(
             f"• {identity or fallback}: "
