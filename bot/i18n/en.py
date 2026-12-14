@@ -37,6 +37,8 @@ TEXTS = {
     "btn_stats": "📊 Stats",
     "btn_users": "👥 Users",
     "btn_downloads": "📥 Downloads",
+    "btn_files": "📁 Files",
+    "files_title": "📁 <b>Downloaded files</b>",
     "btn_user_downloads": "📥 My Downloads",
     "user_downloads_title": "📥 <b>Your downloads</b>",
     "downloads_last_24h": "📊 <b>Completed in the last 24 hours</b>",
@@ -55,6 +57,13 @@ TEXTS = {
     "admin_mode_enabled": "🛠 Administrator mode enabled.",
     "user_mode_enabled": "👤 User mode enabled.",
     "main_keyboard_ready": "Menu updated.",
+    "files_empty": "No .m4b files found.",
+    "file_link": "Open download link",
+    "file_delete_confirm": "Delete this file?",
+    "file_delete_confirm_yes": "Yes, delete",
+    "file_deleted": "File deleted.",
+    "file_delete_cancel": "Deletion cancelled.",
+    "file_rename_hint": "Use /rename <encoded-path> <new-slug>.",
     "admin_stats": (
         "📊 <b>System status</b>\n\n"
         "👥 Users: <b>{users}</b>\n"

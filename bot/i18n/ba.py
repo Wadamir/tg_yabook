@@ -37,6 +37,8 @@ TEXTS = {
     "btn_stats": "📊 Статистика",
     "btn_users": "👥 Ҡулланыусылар",
     "btn_downloads": "📥 Күсереп алыуҙар",
+    "btn_files": "📁 Файлдар",
+    "files_title": "📁 <b>Күсереп алынған файлдар</b>",
     "btn_user_downloads": "📥 Минең күсереп алыуҙар",
     "user_downloads_title": "📥 <b>Һеҙҙең күсереп алыуҙар</b>",
     "downloads_last_24h": "📊 <b>Һуңғы 24 сәғәттә тамамланғандар</b>",
@@ -55,6 +57,13 @@ TEXTS = {
     "admin_mode_enabled": "🛠 Администратор режимы ҡушылды.",
     "user_mode_enabled": "👤 Ҡулланыусы режимы ҡушылды.",
     "main_keyboard_ready": "Меню яңыртылды.",
+    "files_empty": ".m4b файлдар табылманы.",
+    "file_link": "Күсереп алыу һылтанмаһын аса",
+    "file_delete_confirm": "Был файлды юйырғамы?",
+    "file_delete_confirm_yes": "Эйе, юй",
+    "file_deleted": "Файл юйылды.",
+    "file_delete_cancel": "Юйыуҙы туҡтаттым.",
+    "file_rename_hint": " /rename <encoded-path> <new-slug> ҡулланығыҙ.",
     "admin_stats": (
         "📊 <b>Система хәле</b>\n\n"
         "👥 Ҡулланыусылар: <b>{users}</b>\n"

@@ -1,11 +1,12 @@
 import re
 import time
 import random
+from datetime import datetime
 from html import escape
 from urllib.parse import urlparse
 
 from aiogram import F, Router
-from aiogram.types import Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from loguru import logger
 
 from bot.config.settings import settings
@@ -33,6 +34,7 @@ from bot.admin.stats import (
     build_system_info_text,
     build_users_stats_text,
 )
+from bot.utils.files import encode_relative_path, list_m4b_files
 
 router = Router(name="messages")
 
@@ -103,6 +105,7 @@ async def handle_text(message: Message) -> None:
     users_text = tr_user(user_id, "btn_users")
     downloads_text = tr_user(user_id, "btn_downloads")
     system_status_text = tr_user(user_id, "btn_system_status")
+    files_text = tr_user(user_id, "btn_files")
     text = (message.text or "").strip()
 
     if is_admin(user_id) and text == admin_mode_text:
@@ -124,6 +127,7 @@ async def handle_text(message: Message) -> None:
         users_text,
         downloads_text,
         system_status_text,
+        files_text,
     }:
         if database is None:
             await message.answer(tr_user(user_id, "internal_error"))
@@ -135,12 +139,55 @@ async def handle_text(message: Message) -> None:
             report = build_users_stats_text(database, language)
         elif text == downloads_text:
             report = build_downloads_stats_text(database, language)
+        elif text == files_text:
+            files = list_m4b_files(limit=20)
+            if not files:
+                report = tr_user(user_id, "files_empty")
+                keyboard = None
+            else:
+                lines = [tr_user(user_id, "files_title")]
+                keyboard_rows: list[list[InlineKeyboardButton]] = []
+                for index, item in enumerate(files, start=1):
+                    created = datetime.fromtimestamp(
+                        item["created_at"],
+                    ).strftime("%Y-%m-%d %H:%M")
+                    size_mb = item["size_bytes"] / 1024 / 1024
+                    relative = escape(str(item["relative_path"]))
+                    lines.append(
+                        f"{index}. <code>{relative}</code>\n"
+                        f"   {created} | {size_mb:.1f} MB"
+                    )
+                    lines.append(
+                        f'   <a href="{escape(item["signed_url"], quote=True)}">'
+                        f'{tr_user(user_id, "file_link")}</a>'
+                    )
+                    encoded_path = encode_relative_path(str(item["relative_path"]))
+                    keyboard_rows.append([
+                        InlineKeyboardButton(
+                            text=f"🔗 {index}",
+                            url=item["signed_url"],
+                        ),
+                        InlineKeyboardButton(
+                            text=f"🗑 {index}",
+                            callback_data=f"file_delete_request:{encoded_path}",
+                        ),
+                        InlineKeyboardButton(
+                            text=f"✏️ {index}",
+                            callback_data=f"file_rename_hint:{encoded_path}",
+                        ),
+                    ])
+                report = "\n".join(lines)
+                keyboard = InlineKeyboardMarkup(inline_keyboard=keyboard_rows)
         else:
             report = build_system_info_text()
         await message.answer(
             report,
             parse_mode="HTML",
-            reply_markup=main_keyboard(user_id, admin_mode=True),
+            reply_markup=(
+                keyboard
+                if text == files_text and "keyboard" in locals() and keyboard is not None
+                else main_keyboard(user_id, admin_mode=True)
+            ),
         )
         return
 

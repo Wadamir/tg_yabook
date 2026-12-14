@@ -1,6 +1,8 @@
 from aiogram import F, Router
 from aiogram.types import (
     CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     LabeledPrice,
     Message,
     PreCheckoutQuery,
@@ -12,7 +14,8 @@ from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.i18n.service import is_supported_lang
 from bot.keyboards.main import main_keyboard
-from bot.utils.access import is_allowed_user
+from bot.utils.access import is_admin_user, is_allowed_user
+from bot.utils.files import decode_relative_path, delete_m4b_file
 
 router = Router(name="callbacks")
 database: Database | None = None
@@ -88,6 +91,82 @@ async def donate(callback: CallbackQuery) -> None:
         prices=[LabeledPrice(label=f"{stars} Stars", amount=stars)],
         provider_token="",
     )
+
+
+@router.callback_query(F.data.startswith("file_rename_hint:"))
+async def file_rename_hint(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    await callback.answer(
+        tr_user(callback.from_user.id, "file_rename_hint"),
+        show_alert=True,
+    )
+
+
+@router.callback_query(F.data.startswith("file_delete_request:"))
+async def file_delete_request(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    await callback.answer()
+    encoded_path = (callback.data or "").split(":", 1)[1]
+    if callback.message:
+        accessible_message = cast(Message, callback.message)
+        await accessible_message.edit_text(
+            tr_user(callback.from_user.id, "file_delete_confirm"),
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text=tr_user(
+                                callback.from_user.id,
+                                "file_delete_confirm_yes",
+                            ),
+                            callback_data=f"file_delete_confirm:{encoded_path}",
+                        ),
+                        InlineKeyboardButton(
+                            text="Cancel",
+                            callback_data=f"file_delete_cancel:{encoded_path}",
+                        ),
+                    ]
+                ]
+            ),
+        )
+
+
+@router.callback_query(F.data.startswith("file_delete_confirm:"))
+async def file_delete_confirm(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    await callback.answer()
+    encoded_path = (callback.data or "").split(":", 1)[1]
+    relative_path = decode_relative_path(encoded_path)
+    try:
+        delete_m4b_file(relative_path)
+    except Exception as exc:
+        logger.exception("Failed to delete file {}: {}", relative_path, exc)
+        await callback.answer("Could not delete file.", show_alert=True)
+        return
+    if callback.message:
+        accessible_message = cast(Message, callback.message)
+        await accessible_message.edit_text(
+            tr_user(callback.from_user.id, "file_deleted")
+        )
+
+
+@router.callback_query(F.data.startswith("file_delete_cancel:"))
+async def file_delete_cancel(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    await callback.answer(tr_user(callback.from_user.id, "file_delete_cancel"))
+    if callback.message:
+        accessible_message = cast(Message, callback.message)
+        await accessible_message.edit_text(
+            tr_user(callback.from_user.id, "file_delete_cancel")
+        )
 
 
 @router.pre_checkout_query()
