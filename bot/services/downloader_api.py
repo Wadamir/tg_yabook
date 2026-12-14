@@ -26,7 +26,9 @@ def persist_downloader_log(
     stdout_output: str,
     stderr_output: str,
     oom_killed: bool,
-) -> Path:
+) -> Path | None:
+    if not settings.downloader_log_enabled:
+        return None
     log_dir = Path(settings.downloader_log_dir).resolve()
     log_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -206,12 +208,13 @@ async def run_downloader_container_stream(
                 stderr_output=stderr_output,
                 oom_killed=oom_killed,
             )
-            logger.info(
-                "[downloader-log] saved path={} status_code={} oom_killed={}",
-                log_path,
-                status_code,
-                oom_killed,
-            )
+            if log_path is not None:
+                logger.info(
+                    "[downloader-log] saved path={} status_code={} oom_killed={}",
+                    log_path,
+                    status_code,
+                    oom_killed,
+                )
             return status_code, output, events
         finally:
             if container is not None:
