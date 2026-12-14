@@ -18,7 +18,6 @@ def admin_reply_keyboard(user_id: int) -> ReplyKeyboardMarkup:
                 KeyboardButton(text=tr_user(user_id, "btn_files")),
             ],
             [
-                KeyboardButton(text=tr_user(user_id, "btn_language")),
                 KeyboardButton(text=tr_user(user_id, "btn_user_mode")),
             ],
         ],
