@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BOT_CONTAINER_NAME := telegram-bot
 DB_FILE_PATH := storage/db/bot.sqlite3
 
-.PHONY: help build-downloader up down restart status logs dev dev-down dev-logs clean db-reset full-reset
+.PHONY: help build-downloader up down restart status logs downloader-logs dev dev-down dev-logs clean db-reset full-reset
 
 help:
 	@echo "Available automation commands:"
@@ -12,6 +12,7 @@ help:
 	@echo "  make restart    - Restart the bot infrastructure"
 	@echo "  make status     - Show Docker Compose container status"
 	@echo "  make logs       - Follow bot runtime logs"
+	@echo "  make downloader-logs - Show the latest downloader execution log"
 	@echo "  make dev        - Start the development Compose stack"
 	@echo "  make dev-down   - Stop the development Compose stack"
 	@echo "  make dev-logs   - Follow development container logs"
@@ -37,6 +38,22 @@ status:
 
 logs:
 	docker compose logs -f bot --tail 50
+
+downloader-logs:
+	@LOG_DIR="/opt/yabook/logs/downloader"; \
+	if [ -f .env ]; then \
+		YABOOK_VALUE=$$(grep -E '^YABOOK_DIR=' .env | cut -d= -f2- | tr -d '"'); \
+		LOG_OVERRIDE=$$(grep -E '^DOWNLOADER_LOG_DIR=' .env | cut -d= -f2- | tr -d '"'); \
+		if [ -n "$$YABOOK_VALUE" ]; then LOG_DIR="$$YABOOK_VALUE/logs/downloader"; fi; \
+		if [ -n "$$LOG_OVERRIDE" ]; then LOG_DIR="$$LOG_OVERRIDE"; fi; \
+	fi; \
+	if [ ! -d "$$LOG_DIR" ] || [ -z "$$(find "$$LOG_DIR" -maxdepth 1 -type f -name '*.log' -print -quit)" ]; then \
+		echo "No downloader logs found in $$LOG_DIR"; \
+		exit 1; \
+	fi; \
+	LATEST=$$(find "$$LOG_DIR" -maxdepth 1 -type f -name '*.log' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-); \
+	echo "Latest downloader log: $$LATEST"; \
+	cat "$$LATEST"
 
 dev: build-downloader
 	docker compose -f docker-compose.dev.yml up -d --build
