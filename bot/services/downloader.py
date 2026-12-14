@@ -73,7 +73,7 @@ class YabookDownloaderService:
     def download_book(
         self,
         url: str,
-        progress_callback: Callable[[str], None] | None = None,
+        progress_callback: Callable[[str, int | None, int | None], None] | None = None,
     ) -> DownloadResult:
         """Run the downloader sidecar and return the downloaded M4B path."""
         logger.info(
@@ -117,7 +117,11 @@ class YabookDownloaderService:
                                     if event_name == "progress":
                                         stage = str(event.get("stage") or "")
                                         if stage and progress_callback is not None:
-                                            progress_callback(stage)
+                                            progress_callback(
+                                                stage,
+                                                event.get("done"),
+                                                event.get("total"),
+                                            )
                                     elif event_name == "metadata":
                                         metadata = event
                                     elif event_name == "failed":
@@ -183,7 +187,13 @@ class YabookDownloaderService:
         for line in output.splitlines():
             line = line.strip()
             if line and progress_callback is not None:
-                progress_callback(line)
+                stage = "reading_info"
+                lowered = line.lower()
+                if "скачивание глав" in lowered or "downloading chapters" in lowered:
+                    stage = "downloading_chapters"
+                elif "объединение глав" in lowered or "merging" in lowered:
+                    stage = "merging_audiobook"
+                progress_callback(stage, None, None)
 
         file_path = Path(str(payload.get("file_path") or ""))
         try:

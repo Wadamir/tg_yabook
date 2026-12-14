@@ -160,7 +160,11 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         heartbeat_task = asyncio.create_task(heartbeat())
         await edit_progress(progress_text)
 
-        def downloader_progress(stage: str = "reading_info") -> None:
+        def downloader_progress(
+            stage: str = "reading_info",
+            done: int | None = None,
+            total: int | None = None,
+        ) -> None:
             nonlocal progress_status
             if stage in {
                 "reading_info",
@@ -171,6 +175,13 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             else:
                 progress_status = "reading_info"
             text = tr_user(user_id, progress_status)
+            if stage == "downloading_chapters" and done is not None and total:
+                text += "\n" + tr_user(
+                    user_id,
+                    "chapters_downloaded",
+                    done=done,
+                    total=total,
+                )
             asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
         try:

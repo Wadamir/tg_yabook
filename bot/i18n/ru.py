@@ -21,6 +21,7 @@ TEXTS = {
     "queue_full": "🚫 Ваш лимит в общей очереди исчерпан. Попробуйте через <b>{reset_in}</b>.",
     "reading_info": "🔍 Получаю информацию о книге…",
     "downloading_chapters": "⬇️ Скачиваю главы аудиокниги...",
+    "chapters_downloaded": "Скачано глав: {done}/{total}",
     "merging_audiobook": "🧩 Объединяю главы в M4B...",
     "downloading_file": "⬇️ Скачиваю аудио: {size}",
 

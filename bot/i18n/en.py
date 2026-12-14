@@ -21,6 +21,7 @@ TEXTS = {
     "queue_full": "🚫 Your limit in the common queue is reached. Please try again in <b>{reset_in}</b>.",
     "reading_info": "🔍 Reading audiobook information…",
     "downloading_chapters": "⬇️ Downloading audiobook chapters...",
+    "chapters_downloaded": "Downloaded chapters: {done}/{total}",
     "merging_audiobook": "🧩 Merging chapters into M4B...",
     "downloading_file": "⬇️ Downloading audio: {size}",
 

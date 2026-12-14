@@ -21,6 +21,7 @@ TEXTS = {
     "queue_full": "🚫 Уме общә сират лимитығыҙ тулған. <b>{reset_in}</b> һуң ҡабатлап ҡарағыҙ.",
     "reading_info": "🔍 Китап тураһында мәғлүмәт алыу…",
     "downloading_chapters": "⬇️ Аудиокитаптың бүлектәрен күсереп алам...",
+    "chapters_downloaded": "Күсереп алынған бүлектәр: {done}/{total}",
     "merging_audiobook": "🧩 Бүлектәрҙе M4B форматында берләштерәм...",
     "downloading_file": "⬇️ Аудионы күсереп алам: {size}",
 
