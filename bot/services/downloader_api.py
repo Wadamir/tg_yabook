@@ -25,7 +25,7 @@ def downloader_log_dir() -> Path:
 
 
 def update_live_downloader_log(url: str, stdout_output: str, stderr_output: str) -> Path | None:
-    if not settings.downloader_log_enabled:
+    if not settings.downloader_file_log_enabled:
         return None
     log_dir = downloader_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -54,7 +54,7 @@ def persist_downloader_log(
     stderr_output: str,
     oom_killed: bool,
 ) -> Path | None:
-    if not settings.downloader_log_enabled:
+    if not settings.downloader_file_log_enabled:
         return None
     log_dir = downloader_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)

@@ -68,7 +68,8 @@ BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
 YABOOK_DIR=/opt/yabook
 YABOOK_IMAGE=yabook-downloader
 DOWNLOAD_TIMEOUT=3600
-DOWNLOADER_LOG_ENABLED=true
+DOWNLOADER_FILE_LOG_ENABLED=true
+DOWNLOADER_BOT_LOG_ENABLED=true
 ```
 
 Поля загружаются в `bot/config/settings.py`:
@@ -79,7 +80,8 @@ DOWNLOADER_LOG_ENABLED=true
 | `YABOOK_DIR` | Нет; по умолчанию `/opt/yabook` | Общая папка с каталогом `MyBooks` |
 | `YABOOK_IMAGE` | Нет; по умолчанию `yabook-downloader` | Локальный Docker-образ загрузчика |
 | `DOWNLOAD_TIMEOUT` | Нет; по умолчанию `3600` | Максимальное время загрузки в секундах |
-| `DOWNLOADER_LOG_ENABLED` | Нет; по умолчанию `true` | Сохранять stdout/stderr лог загрузчика на диске |
+| `DOWNLOADER_FILE_LOG_ENABLED` | Нет; по умолчанию `true` | Сохранять stdout/stderr лог загрузчика на диске |
+| `DOWNLOADER_BOT_LOG_ENABLED` | Нет; по умолчанию `true` | Выводить полученные NDJSON-события загрузчика в Docker-лог бота |
 | `FILE_RETENTION_SECONDS` | Нет; по умолчанию `86400` | Время хранения скачанного файла на сервере |
 | `PUBLIC_FILES_BASE_URL` | Нет; по умолчанию `http://127.0.0.1:8080` | Публичный или локальный базовый адрес ссылок на `.m4b` |
 | `MIN_DOWNLOAD_PARAMETER_PERCENT` | Нет; по умолчанию `20` | Минимальная случайная доля загрузок со сохранённым параметром URL |

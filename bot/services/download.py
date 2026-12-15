@@ -45,6 +45,7 @@ class YabookDownloadService:
         url: str,
         progress_callback: Callable[[str, dict], None] | None = None,
         metadata_callback: Callable[[dict], None] | None = None,
+        event_callback: Callable[[dict], None] | None = None,
     ) -> DownloadResult:
         logger.info(
             "[downloader-start] image={} yabook_dir={} url={}",
@@ -87,6 +88,17 @@ class YabookDownloadService:
                                 continue
                             if not isinstance(event, dict):
                                 continue
+                            if event_callback is not None:
+                                event_callback(event)
+                            if settings.downloader_bot_log_enabled:
+                                logger.info(
+                                    "[downloader-event] {}",
+                                    json.dumps(
+                                        event,
+                                        ensure_ascii=False,
+                                        separators=(",", ":"),
+                                    ),
+                                )
                             event_name = str(event.get("event") or "")
                             if event_name == "progress":
                                 stage = str(event.get("stage") or "")

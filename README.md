@@ -68,7 +68,8 @@ BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
 YABOOK_DIR=/opt/yabook
 YABOOK_IMAGE=yabook-downloader
 DOWNLOAD_TIMEOUT=3600
-DOWNLOADER_LOG_ENABLED=true
+DOWNLOADER_FILE_LOG_ENABLED=true
+DOWNLOADER_BOT_LOG_ENABLED=true
 ```
 
 The fields are loaded in `bot/config/settings.py`:
@@ -79,7 +80,8 @@ The fields are loaded in `bot/config/settings.py`:
 | `YABOOK_DIR` | No; defaults to `/opt/yabook` | Shared directory containing `MyBooks` |
 | `YABOOK_IMAGE` | No; defaults to `yabook-downloader` | Local downloader Docker image |
 | `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
-| `DOWNLOADER_LOG_ENABLED` | No; defaults to `true` | Store downloader stdout/stderr logs on disk |
+| `DOWNLOADER_FILE_LOG_ENABLED` | No; defaults to `true` | Store downloader stdout/stderr logs on disk |
+| `DOWNLOADER_BOT_LOG_ENABLED` | No; defaults to `true` | Print received NDJSON downloader events in bot Docker logs |
 | `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Server retention time for downloaded files |
 | `PUBLIC_FILES_BASE_URL` | No; defaults to `http://127.0.0.1:8080` | Public or LAN base URL for downloadable `.m4b` links |
 | `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Minimum random share of downloads sent with a stored URL parameter |

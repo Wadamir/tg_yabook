@@ -258,16 +258,51 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             nonlocal progress_title
             title = str(metadata.get("title") or "").strip()
             author = str(metadata.get("author") or "").strip()
+            publisher = str(metadata.get("publisher") or "").strip()
+            narrator = str(metadata.get("narrator") or "").strip()
             if title:
                 progress_title = title
             if title:
                 text = tr_user(
                     user_id,
-                    "metadata_ready",
+                    "metadata_ready_details",
                     title=title,
-                    author=author,
+                    author=author or tr_user(user_id, "unknown_value"),
+                    publisher=publisher or tr_user(user_id, "unknown_value"),
+                    narrator=narrator or tr_user(user_id, "unknown_value"),
                 )
                 asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
+
+        def downloader_event(event: dict) -> None:
+            nonlocal progress_status, progress_extra
+            event_name = str(event.get("event") or "")
+            if event_name == "merge_started":
+                progress_status = "merging_audiobook"
+                progress_extra = ""
+                asyncio.run_coroutine_threadsafe(
+                    edit_progress(tr_user(user_id, "merging_audiobook")),
+                    loop,
+                )
+            elif event_name == "chapter_retry":
+                chapter = str(event.get("chapter") or "").strip()
+                attempt = event.get("attempt")
+                if chapter:
+                    text = tr_user(
+                        user_id,
+                        "chapter_retry",
+                        chapter=chapter,
+                        attempt=attempt if isinstance(attempt, int) else "",
+                    )
+                    asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
+            elif event_name == "chapter_failed":
+                chapter = str(event.get("chapter") or "").strip()
+                if chapter:
+                    text = tr_user(
+                        user_id,
+                        "chapter_failed",
+                        chapter=chapter,
+                    )
+                    asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
         try:
             try:
@@ -286,6 +321,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 str(job["parameter_url"] or job["url"]),
                 downloader_progress,
                 metadata_progress,
+                downloader_event,
             )
             audiobook_path = download_result.file_path
             if not database.mark_completed(int(job["id"]), str(audiobook_path)):

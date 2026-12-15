@@ -69,7 +69,7 @@ def verify_local_dependencies() -> None:
         mybooks_dir,
     )
 
-    if settings.downloader_log_enabled:
+    if settings.downloader_file_log_enabled:
         log_dir = yabook_dir / "logs" / "downloader"
         log_dir.mkdir(parents=True, exist_ok=True)
         test_path = log_dir / ".startup-write-test"

@@ -21,6 +21,15 @@ TEXTS = {
     "queue_full": "🚫 Ваш лимит в общей очереди исчерпан. Попробуйте через <b>{reset_in}</b>.",
     "reading_info": "🔍 Получаю информацию о книге…",
     "metadata_ready": "📚 <b>{title}</b>\n{author}",
+    "metadata_ready_details": (
+        "📚 <b>{title}</b>\n"
+        "Автор: {author}\n"
+        "Издательство: {publisher}\n"
+        "Рассказчик: {narrator}"
+    ),
+    "unknown_value": "не указано",
+    "chapter_retry": "🔄 Повтор главы «{chapter}» (попытка {attempt})",
+    "chapter_failed": "❌ Не удалось скачать главу «{chapter}»",
     "downloading_chapters": "⬇️ Скачиваю главы аудиокниги...",
     "chapters_downloaded": "Скачано глав: {done}/{total}",
     "merging_audiobook": "🧩 Объединяю главы в M4B...",
