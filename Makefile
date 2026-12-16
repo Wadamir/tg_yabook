@@ -11,7 +11,7 @@ help:
 	@echo "  make restart    - Restart the bot infrastructure"
 	@echo "  make status     - Show Docker Compose container status"
 	@echo "  make logs       - Follow bot runtime logs"
-	@echo "  make restart-bot - Recreate only the bot container"
+	@echo "  make restart-bot - Restart the bot after restarting the downloader"
 	@echo "  make update     - Pull changes and rebuild the bot"
 	@echo "  make dev        - Start the development Compose stack"
 	@echo "  make dev-down   - Stop the development Compose stack"

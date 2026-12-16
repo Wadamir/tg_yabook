@@ -161,3 +161,11 @@ The downloader compose file attaches its `yabooks` service to a fixed-name `yabo
 From the bot container, the API is available at `http://yabooks:8000`. Publishing the downloader port as `127.0.0.1:${YABOOK_API_PORT:-8000}:8000` is for requests from the server itself and is not used by the bot.
 
 Start the downloader compose project first, then the bot. Do not run `docker compose down` for the downloader while the bot container is attached to its network.
+
+After restarting the downloader service, restart the bot as well so it reconnects to the API:
+
+```bash
+make restart-bot
+```
+
+This target recreates only the bot container; it leaves the downloader running.
