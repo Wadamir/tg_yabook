@@ -63,15 +63,16 @@ Create `.env` in the project root:
 
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
-YABOOK_DIR=/opt/yabook
 ALLOWED_USER_IDS=123456789
-DOWNLOAD_TIMEOUT=3600
-YABOOK_API_URL=http://yabooks:8000
-PUBLIC_FILES_BASE_URL=https://bot.example.com:8080
 FILE_SERVER_SECRET=replace-with-a-long-random-secret
+YABOOK_API_URL=http://yabooks:8000
+PUBLIC_FILES_BASE_URL=http://YOUR_SERVER_IP:8080
+DAILY_DOWNLOAD_LIMIT=3
+DOWNLOAD_INTERVAL_MIN_SECONDS=3600
+DOWNLOAD_INTERVAL_MAX_SECONDS=7200
 ```
 
-The fields are loaded in `bot/config/settings.py`:
+The fields are loaded in `bot/config/settings.py`. Other settings below can be omitted and use their listed defaults. If `ALLOWED_USER_IDS` is empty and `BOT_ADMIN_ID` is unset, nobody can submit requests. For locally stored results, set `PUBLIC_FILES_BASE_URL` to an address users can reach; its default `127.0.0.1` is only reachable from the bot host.
 
 | Variable | Required | Purpose |
 |---|---:|---|

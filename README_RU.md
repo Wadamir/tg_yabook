@@ -63,15 +63,16 @@ Telegram-бот на Python 3.11, который отправляет запро
 
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
-YABOOK_DIR=/opt/yabook
 ALLOWED_USER_IDS=123456789
-DOWNLOAD_TIMEOUT=3600
-YABOOK_API_URL=http://yabooks:8000
-PUBLIC_FILES_BASE_URL=https://bot.example.com:8080
 FILE_SERVER_SECRET=replace-with-a-long-random-secret
+YABOOK_API_URL=http://yabooks:8000
+PUBLIC_FILES_BASE_URL=http://YOUR_SERVER_IP:8080
+DAILY_DOWNLOAD_LIMIT=3
+DOWNLOAD_INTERVAL_MIN_SECONDS=3600
+DOWNLOAD_INTERVAL_MAX_SECONDS=7200
 ```
 
-Поля загружаются в `bot/config/settings.py`:
+Поля загружаются в `bot/config/settings.py`. Остальные параметры ниже можно не указывать: будут использованы значения по умолчанию. Если `ALLOWED_USER_IDS` пуст и `BOT_ADMIN_ID` не задан, отправлять запросы будет некому. Для локального хранения укажите в `PUBLIC_FILES_BASE_URL` адрес, доступный пользователям: значение по умолчанию `127.0.0.1` доступно только с сервера бота.
 
 | Переменная | Обязательная | Назначение |
 |---|---:|---|
