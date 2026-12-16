@@ -76,6 +76,14 @@ DOWNLOAD_INTERVAL_MAX_SECONDS=7200
 
 The fields are loaded in `bot/config/settings.py`. Other settings below can be omitted and use their listed defaults. If `ALLOWED_USER_IDS` is empty and `BOT_ADMIN_ID` is unset, nobody can submit requests. For locally stored results, set `PUBLIC_FILES_BASE_URL` to an address users can reach; its default `127.0.0.1` is only reachable from the bot host.
 
+Generate a signing secret with Python and put the output in `.env` as `FILE_SERVER_SECRET`:
+
+```bash
+python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+```
+
+Keep this value private and do not commit `.env`. Changing the secret invalidates previously issued local file links.
+
 | Variable | Required | Purpose |
 |---|---:|---|
 | `BOT_TOKEN` | Yes | Telegram bot token |
