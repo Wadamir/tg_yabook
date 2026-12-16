@@ -11,7 +11,7 @@ The project uses Aiogram 3 and Pydantic Settings. Docker Compose connects the bo
 In particular:
 
 - `/start` responds with a short usage instruction.
-- Messages containing a `books.yandex.ru` link trigger the downloader.
+- Private messages with supported `books.yandex.ru` audiobook links are checked and queued; ordinary books without an audio version are rejected with an explanation.
 - Requests are stored in SQLite and processed by a background worker after their scheduled delay.
 - The worker creates a task in the always-running downloader HTTP API and receives progress over SSE.
 - `DAILY_DOWNLOAD_LIMIT` and the `DOWNLOAD_INTERVAL_MIN_SECONDS`–`DOWNLOAD_INTERVAL_MAX_SECONDS` interval are enforced by the bot.
@@ -55,7 +55,7 @@ The bot integrates with the separate [Wadamir/YaBooks_downloader](https://github
 - A Linux server with Docker Engine
 - The downloader HTTP API running in Docker
 - A shared Docker network named `yabooks-net`, joined by the downloader and bot
-- A server `/opt/yabook` directory for local files when the API uses local storage
+- A server `/opt/yabook` directory for bot-side file copies when the downloader API uses local storage
 
 ## Configuration
 
@@ -64,6 +64,8 @@ Create `.env` in the project root:
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
 ALLOWED_USER_IDS=123456789
+# Optional admin ID; the admin is also allowed to use the bot
+# BOT_ADMIN_ID=123456789
 FILE_SERVER_SECRET=replace-with-a-long-random-secret
 YABOOK_API_URL=http://yabooks:8000
 PUBLIC_FILES_BASE_URL=http://YOUR_SERVER_IP:8080
@@ -88,18 +90,18 @@ The fields are loaded in `bot/config/settings.py`. Other settings below can be o
 | `MAX_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `40` | Maximum random share of downloads sent with a stored URL parameter |
 | `DOWNLOAD_PARAMETER_KEYS` | No | Comma-separated URL parameter names considered for download requests |
 | `ALLOWED_USER_IDS` | No; defaults to empty | Comma-separated Telegram user IDs allowed to use the bot |
-| `DAILY_DOWNLOAD_LIMIT` | No; defaults to `3` | Maximum accepted jobs per user in a rolling 24-hour window |
+| `DAILY_DOWNLOAD_LIMIT` | No; defaults to `3` | Maximum queued, processing, and completed jobs per user in a rolling 24-hour window; failed and unavailable links do not count |
 | `DOWNLOAD_INTERVAL_MIN_SECONDS` | No; defaults to `3600` | Minimum random interval between user downloads |
 | `DOWNLOAD_INTERVAL_MAX_SECONDS` | No; defaults to `7200` | Maximum random interval between user downloads |
 | `DB_PATH` | No; defaults to `storage/db/bot.sqlite3` | SQLite queue and job database |
-| `BOT_ADMIN_ID` | No | Administrator Telegram ID |
+| `BOT_ADMIN_ID` | No | Administrator Telegram ID; grants admin features and access even if absent from `ALLOWED_USER_IDS` |
 | `APP_ENV` | No; defaults to `dev` | Application environment: `dev`, `test`, or `prod` |
 | `APP_DEBUG` | No; defaults to `false` | Enables debug logging |
 | `WORKER_MAX_ATTEMPTS` | No; defaults to `3` | Maximum worker attempts before the bot marks a job failed |
 
 ## Language and Menu
 
-On first `/start`, the bot asks the user to choose English or Russian and stores the choice in SQLite.
+On first `/start`, the bot asks the user to choose Bashkir, English, or Russian and stores the choice in SQLite.
 The main keyboard provides:
 
 - Language selection
