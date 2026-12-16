@@ -10,6 +10,8 @@ import sys
 import time
 import platform
 
+import aiohttp
+
 from aiogram.exceptions import TelegramNetworkError
 from loguru import logger
 
@@ -23,6 +25,7 @@ from bot.config.settings import settings
 from bot.workers.download_worker import download_worker, retention_worker
 from bot.utils.startup import StartupCheckError, verify_startup_dependencies
 from bot.services.file_server import create_file_server
+from bot.services.yabooks_client import YabooksApiClient
 
 
 async def main() -> None:
@@ -37,12 +40,12 @@ async def main() -> None:
     )
     logger.info("Application configuration loaded [success]")
     logger.info(
-        "Yabook configuration: env={} debug={} db={} yabook_dir={} image={}",
+        "Yabook configuration: env={} debug={} db={} yabook_dir={} api={}",
         settings.app_env,
         settings.app_debug,
         settings.db_path,
         settings.yabook_dir,
-        settings.yabook_image,
+        settings.yabook_api_url,
     )
     logger.info(
         "Application runtime: python={} platform={}",
@@ -90,7 +93,17 @@ async def main() -> None:
     except Exception as exc:
         logger.exception("[telegram-startup] getMe failed: {}", exc)
 
-    download_task = asyncio.create_task(download_worker(bot, database))
+    api_timeout = aiohttp.ClientTimeout(
+        total=None,
+        connect=15,
+        sock_connect=15,
+        sock_read=120,
+    )
+    api_session = aiohttp.ClientSession(timeout=api_timeout)
+    yabooks_client = YabooksApiClient(api_session)
+    download_task = asyncio.create_task(
+        download_worker(bot, database, yabooks_client)
+    )
     retention_task = asyncio.create_task(retention_worker(database))
     logger.info("Yabook download worker started [success]")
     logger.info("Yabook retention worker started [success]")
@@ -116,6 +129,7 @@ async def main() -> None:
         retention_task.cancel()
         await asyncio.gather(download_task, retention_task, return_exceptions=True)
         await file_server_runner.cleanup()
+        await api_session.close()
         await bot.session.close()
         database.close()
 

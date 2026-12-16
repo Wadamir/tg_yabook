@@ -35,7 +35,6 @@ from bot.admin.stats import (
     build_users_stats_text,
 )
 from bot.utils.files import list_m4b_files
-from bot.services.download import YabookDownloadService
 
 router = Router(name="messages")
 
@@ -129,13 +128,6 @@ async def handle_text(message: Message) -> None:
             await message.answer(tr_user(user_id, "internal_error"))
             return
         reset_count = database.reset_queue()
-        try:
-            await YabookDownloadService().cancel_downloads()
-        except Exception as exc:
-            logger.warning(
-                "[queue-reset] downloader cancellation failed error={}",
-                exc,
-            )
         await message.answer(
             tr_user(user_id, "queue_reset", count=reset_count),
             reply_markup=main_keyboard(user_id, admin_mode=True),
@@ -608,7 +600,7 @@ async def handle_text(message: Message) -> None:
         )
         return
 
-    downloader_url = canonical_url
+    request_url = canonical_url
     if parameters:
         selected_parameter = random.choice(list(parameters.items()))
     else:
@@ -620,7 +612,7 @@ async def handle_text(message: Message) -> None:
     )
     use_parameter = random.random() * 100 < parameter_target
     if use_parameter and selected_parameter is not None:
-        downloader_url = add_parameter_to_url(
+        request_url = add_parameter_to_url(
             canonical_url,
             selected_parameter[0],
             selected_parameter[1],
@@ -644,7 +636,7 @@ async def handle_text(message: Message) -> None:
         user_id,
         canonical_url,
         available_at,
-        parameter_url=downloader_url,
+        parameter_url=request_url,
         slug=slug,
         daily_limit=settings.daily_download_limit,
         title=metadata_title,
@@ -657,10 +649,10 @@ async def handle_text(message: Message) -> None:
             await message.answer(limit_text, parse_mode="HTML")
         return
     logger.info(
-        "[parameter-policy] job_id={} canonical_url={} downloader_url={} target_percent={}",
+        "[parameter-policy] job_id={} canonical_url={} request_url={} target_percent={}",
         job_id,
         canonical_url,
-        downloader_url,
+        request_url,
         parameter_target,
     )
     position, eta_seconds = database.get_queue_eta(job_id)

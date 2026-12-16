@@ -50,7 +50,7 @@ TEXTS = {
     "btn_downloads": "📥 Downloads",
     "btn_files": "📁 Files",
     "btn_reset_queue": "🗑 Reset queue",
-    "queue_reset": "Queue reset: {count} tasks cancelled.",
+    "queue_reset": "Bot queue reset: {count} waiting jobs removed. Tasks already submitted to the downloader will continue running.",
     "files_title": "📁 <b>Downloaded files</b>",
     "btn_user_downloads": "📥 My Downloads",
     "user_downloads_title": "📥 <b>Your downloads</b>",

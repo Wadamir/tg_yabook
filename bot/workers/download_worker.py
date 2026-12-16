@@ -10,13 +10,8 @@ from bot.config.settings import settings
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.services.file_server import build_signed_download_url
-from bot.services.download import (
-    DownloaderLinkRecognitionError,
-    DownloaderServiceError,
-    YabookDownloadService,
-)
 from bot.services.download_result import DownloadResult
-from bot.services.metadata import YabookMetadataService
+from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
 from bot.utils.formatting import format_retention
 
 
@@ -24,7 +19,11 @@ def build_download_url(audiobook_path: Path) -> str:
     return build_signed_download_url(audiobook_path)
 
 
-async def _download_worker_loop(bot: Bot, database: Database) -> None:
+async def _download_worker_loop(
+    bot: Bot,
+    database: Database,
+    yabooks_client: YabooksApiClient,
+) -> None:
     while True:
         job = database.next_job()
         if job is None:
@@ -73,6 +72,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
         progress_title = ""
         progress_extra = ""
         progress_updates_enabled = True
+        last_progress_at = 0.0
 
         before_files = {
             path.resolve()
@@ -214,8 +214,12 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             stage: str = "reading_info",
             data: dict | None = None,
         ) -> None:
-            nonlocal progress_status, progress_extra
+            nonlocal progress_status, progress_extra, last_progress_at
             data = data or {}
+            now = time.monotonic()
+            if stage == progress_status and now - last_progress_at < 1.7:
+                return
+            last_progress_at = now
             if stage in {
                 "reading_info",
                 "downloading_chapters",
@@ -305,26 +309,28 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                     asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
         try:
-            try:
-                metadata = await YabookMetadataService().get_metadata(job_url)
-                if metadata:
-                    metadata_progress(metadata)
-            except Exception as exc:
-                logger.warning(
-                    "[worker] metadata lookup failed job_id={} error={}",
-                    job_id,
-                    exc,
-                )
-
-            download_result = await asyncio.to_thread(
-                YabookDownloadService().download_book,
+            language = database.get_user_language(user_id) or "en"
+            download_result = await yabooks_client.download_book(
                 str(job["parameter_url"] or job["url"]),
-                downloader_progress,
-                metadata_progress,
-                downloader_event,
+                language,
+                task_id=(
+                    str(job["remote_task_id"])
+                    if job["remote_task_id"]
+                    else None
+                ),
+                task_id_callback=lambda task_id: database.set_remote_task_id(
+                    job_id,
+                    task_id,
+                ),
+                progress_callback=downloader_progress,
+                metadata_callback=metadata_progress,
+                event_callback=downloader_event,
             )
             audiobook_path = download_result.file_path
-            if not database.mark_completed(int(job["id"]), str(audiobook_path)):
+            if not database.mark_completed(
+                int(job["id"]),
+                str(audiobook_path) if audiobook_path is not None else None,
+            ):
                 logger.warning(
                     "[worker] job was cancelled while downloading; file={} job_id={}",
                     audiobook_path,
@@ -341,7 +347,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 "reading_info",
             }:
                 progress_status = str(progress_code)
-            file_size = audiobook_path.stat().st_size
+            file_size = audiobook_path.stat().st_size if audiobook_path else 0
             logger.info(
                 "[timing] stage=yabook_download "
                 "duration_ms={:.0f} job_id={} user_id={} "
@@ -349,16 +355,24 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 (time.perf_counter() - job_started) * 1000,
                 job["id"],
                 job["user_id"],
-                audiobook_path,
+                audiobook_path or "stored remotely",
                 file_size,
                 file_size / 1024 / 1024,
             )
 
-            download_url = build_download_url(audiobook_path)
+            download_url = download_result.download_url
+            if not download_url and audiobook_path is not None:
+                download_url = build_download_url(audiobook_path)
+            if not download_url:
+                raise YabooksApiError(
+                    "Downloader completed without a usable download link.",
+                    error_code="result_missing",
+                )
             language = database.get_user_language(int(job["user_id"])) or "en"
             retention_text = format_retention(
                 language,
-                settings.file_retention_seconds,
+                download_result.download_url_expires_in
+                or settings.file_retention_seconds,
                 tr_user,
             )
 
@@ -379,14 +393,15 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 reviews=download_result.reviews,
                 metadata=download_result.metadata,
             )
-            database.save_download_url(
-                download_url=str(job["url"]),
-                slug=str(job["slug"]) if job["slug"] else None,
-                file_path=str(audiobook_path),
-                public_url=download_url,
-                retention_seconds=settings.file_retention_seconds,
-                last_user_id=int(job["user_id"]),
-            )
+            if audiobook_path is not None:
+                database.save_download_url(
+                    download_url=str(job["url"]),
+                    slug=str(job["slug"]) if job["slug"] else None,
+                    file_path=str(audiobook_path),
+                    public_url=download_url,
+                    retention_seconds=settings.file_retention_seconds,
+                    last_user_id=int(job["user_id"]),
+                )
             final_text = tr_user(
                 int(job["user_id"]),
                 "download_link_ready",
@@ -445,11 +460,10 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                     disable_web_page_preview=True,
                 )
             logger.info(
-                "[worker] download link delivered job_id={} user_id={} file={} url={} retention_seconds={}",
+                "[worker] download link delivered job_id={} user_id={} file={} retention_seconds={}",
                 job["id"],
                 job["user_id"],
                 audiobook_path,
-                download_url,
                 settings.file_retention_seconds,
             )
             logger.info(
@@ -466,11 +480,7 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
             )
         except Exception as exc:
             progress_updates_enabled = False
-            downloader_error_code = (
-                exc.error_code
-                if isinstance(exc, DownloaderServiceError)
-                else "unexpected_error"
-            )
+            downloader_error_code = exc.error_code if isinstance(exc, YabooksApiError) else "unexpected_error"
             logger.exception(
                 "[worker] job failed job_id={} user_id={} error_code={} error={}",
                 job["id"],
@@ -478,45 +488,6 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
                 downloader_error_code,
                 exc,
             )
-            if isinstance(exc, DownloaderLinkRecognitionError):
-                database.mark_virtual_storyteller(job_id)
-                try:
-                    virtual_text = tr_user(
-                        user_id,
-                        "virtual_narrator",
-                    )
-                    if progress_message_id is not None:
-                        try:
-                            await bot.edit_message_text(
-                                chat_id=user_id,
-                                message_id=int(progress_message_id),
-                                text=virtual_text,
-                            )
-                        except TelegramBadRequest:
-                            await bot.send_message(
-                                chat_id=user_id,
-                                text=virtual_text,
-                            )
-                    else:
-                        await bot.send_message(
-                            chat_id=user_id,
-                            text=virtual_text,
-                        )
-                except Exception:
-                    logger.exception(
-                        "Could not notify user {} about virtual narrator",
-                        user_id,
-                    )
-                logger.info(
-                    "[timing] stage=job_total duration_ms={:.0f} "
-                    "job_id={} user_id={} result=virtual_storyteller",
-                    (time.perf_counter() - job_started) * 1000,
-                    job_id,
-                    user_id,
-                )
-                heartbeat_task.cancel()
-                await asyncio.gather(heartbeat_task, return_exceptions=True)
-                continue
             if audiobook_path is not None:
                 database.mark_delivery_failed(
                     int(job["id"]),
@@ -593,10 +564,14 @@ async def _download_worker_loop(bot: Bot, database: Database) -> None:
 
 
 
-async def download_worker(bot: Bot, database: Database) -> None:
+async def download_worker(
+    bot: Bot,
+    database: Database,
+    yabooks_client: YabooksApiClient,
+) -> None:
     while True:
         try:
-            await _download_worker_loop(bot, database)
+            await _download_worker_loop(bot, database, yabooks_client)
         except asyncio.CancelledError:
             raise
         except Exception as exc:

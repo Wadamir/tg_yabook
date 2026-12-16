@@ -5,7 +5,6 @@ Responsible for initializing and wiring together
 all core components such as:
 - configuration
 - database
-- repositories
 - services
 - Telegram handlers
 

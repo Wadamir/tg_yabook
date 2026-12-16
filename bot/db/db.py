@@ -143,6 +143,10 @@ class Database:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0"
             )
+        if "remote_task_id" not in columns:
+            self.connection.execute(
+                "ALTER TABLE download_jobs ADD COLUMN remote_task_id TEXT"
+            )
         if "title" not in columns:
             self.connection.execute(
                 "ALTER TABLE download_jobs ADD COLUMN title TEXT"
@@ -639,7 +643,8 @@ class Database:
                 started_at = NULL,
                 completed_at = COALESCE(completed_at, ?),
                 error = 'Cancelled by administrator'
-            WHERE status IN ('queued', 'processing')
+            WHERE status = 'queued'
+              AND remote_task_id IS NULL
             """,
             (now,),
         )
@@ -682,7 +687,7 @@ class Database:
         self.connection.commit()
         return cursor.rowcount == 1
 
-    def mark_completed(self, job_id: int, file_path: str) -> bool:
+    def mark_completed(self, job_id: int, file_path: str | None) -> bool:
         self.connection.execute(
             """
             UPDATE download_jobs
@@ -708,6 +713,13 @@ class Database:
             WHERE id = ?
             """,
             (title[:500], job_id),
+        )
+        self.connection.commit()
+
+    def set_remote_task_id(self, job_id: int, task_id: str) -> None:
+        self.connection.execute(
+            "UPDATE download_jobs SET remote_task_id = ? WHERE id = ?",
+            (task_id, job_id),
         )
         self.connection.commit()
 

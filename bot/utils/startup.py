@@ -34,12 +34,12 @@ async def verify_http_files_server() -> None:
             ) from exc
 
 
-async def verify_downloader_service() -> None:
+async def verify_yabooks_api() -> None:
     timeout = aiohttp.ClientTimeout(total=10)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         try:
             async with session.get(
-                f"{settings.downloader_url.rstrip('/')}/"
+                f"{settings.yabook_api_url.rstrip('/')}/"
             ) as response:
                 if response.status not in {200, 404}:
                     raise StartupCheckError(
@@ -47,11 +47,11 @@ async def verify_downloader_service() -> None:
                     )
         except aiohttp.ClientError as exc:
             raise StartupCheckError(
-                f"Could not reach downloader service at {settings.downloader_url}"
+                f"Could not reach YaBooks API at {settings.yabook_api_url}"
             ) from exc
     logger.info(
-        "Yabook startup check: downloader service={} reachable [success]",
-        settings.downloader_url,
+        "Yabook startup check: API={} reachable [success]",
+        settings.yabook_api_url,
     )
 
 
@@ -64,33 +64,23 @@ def verify_local_dependencies() -> None:
         raise StartupCheckError(
             f"Configured books directory is not accessible: {mybooks_dir}"
         )
+    probe_path = mybooks_dir / ".bot-write-test"
+    try:
+        probe_path.write_text("ok", encoding="utf-8")
+        probe_path.unlink()
+    except OSError as exc:
+        raise StartupCheckError(
+            f"Configured books directory is not writable: {mybooks_dir}"
+        ) from exc
     logger.info(
         "Yabook startup check: books directory={} [success]",
         mybooks_dir,
     )
 
-    if settings.downloader_file_log_enabled:
-        log_dir = yabook_dir / "logs" / "downloader"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        test_path = log_dir / ".startup-write-test"
-        try:
-            test_path.write_text("ok", encoding="utf-8")
-            test_path.unlink()
-        except OSError as exc:
-            raise StartupCheckError(
-                f"Downloader log directory is not writable: {log_dir}"
-            ) from exc
-        logger.info(
-            "Yabook startup check: downloader log directory={} writable [success]",
-            log_dir,
-        )
-
-
-
 async def verify_startup_dependencies() -> None:
     await asyncio.to_thread(verify_local_dependencies)
     await verify_http_files_server()
-    await verify_downloader_service()
+    await verify_yabooks_api()
     logger.info(
         "Yabook startup check: files server={} reachable [success]",
         settings.public_files_base_url,

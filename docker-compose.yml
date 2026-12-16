@@ -4,30 +4,21 @@ services:
     container_name: telegram-bot
     env_file:
       - .env
+    environment:
+      YABOOK_API_URL: ${YABOOK_API_URL:-http://yabooks:8000}
     volumes:
       - /opt/yabook:/opt/yabook
       - ./storage:/app/storage
     ports:
       - "8080:8080"
-    depends_on:
-      - downloader
     restart: unless-stopped
     mem_limit: 512m
     cpus: 0.50
     pids_limit: 128
+    networks:
+      - yabooks-net
 
-  downloader:
-    build: .
-    container_name: telegram-bot-downloader
-    command: python -m bot.services.downloader_api
-    env_file:
-      - .env
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /opt/yabook:/opt/yabook
-    expose:
-      - "8081"
-    mem_limit: ${DOWNLOADER_MEMORY_LIMIT:-2g}
-    cpus: 1.50
-    pids_limit: ${DOWNLOADER_PIDS_LIMIT:-128}
-    restart: unless-stopped
+networks:
+  yabooks-net:
+    external: true
+    name: yabooks-net

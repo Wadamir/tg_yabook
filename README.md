@@ -2,24 +2,22 @@
 
 **Languages:** English | [Русский](README_RU.md)
 
-A Python 3.11 Telegram bot for downloading Yandex Books through a remote Docker host.
+A Python 3.11 Telegram bot that submits Yandex Books requests to the downloader HTTP API.
 
-The project uses Aiogram 3, Pydantic Settings, and Docker SDK.
+The project uses Aiogram 3 and Pydantic Settings. Docker Compose connects the bot to the downloader API.
 
-## Current Status
-
-> The implementation is in an early stage. The bot entry point, `/start` command, and Yandex Books link handler are implemented. The downloader runs locally on the server through Docker.
+## How It Works
 
 In particular:
 
 - `/start` responds with a short usage instruction.
 - Messages containing a `books.yandex.ru` link trigger the downloader.
-- Downloading runs in a background thread and does not block the polling loop.
-- Docker Compose starts only the bot container.
-- The downloader runs locally on the host through the Docker socket.
-- There is no SSH connection or exposed HTTP download server.
+- Requests are stored in SQLite and processed by a background worker after their scheduled delay.
+- The worker creates a task in the always-running downloader HTTP API and receives progress over SSE.
+- `DAILY_DOWNLOAD_LIMIT` and the `DOWNLOAD_INTERVAL_MIN_SECONDS`–`DOWNLOAD_INTERVAL_MAX_SECONDS` interval are enforced by the bot.
+- The downloader task ID is stored in SQLite so the bot can resume watching after its own restart.
 
-The downloader in `bot/services/downloader.py` runs the local `yabook-downloader` container. Run `make build-downloader` or build the image from the NDJSON-enabled fork before starting the bot.
+The bot integrates with the separate [Wadamir/YaBooks_downloader](https://github.com/Wadamir/YaBooks_downloader) service. The downloader runs and is managed independently from the bot.
 
 ## Project Structure
 
@@ -42,10 +40,9 @@ The downloader in `bot/services/downloader.py` runs the local `yabook-downloader
     ├── handlers/
     ├── i18n/
     ├── keyboards/
-    ├── pipeline/
-    ├── repositories/
     ├── services/
-    │   └── downloader.py
+    │   ├── file_server.py
+    │   └── yabooks_client.py
     ├── utils/
     └── workers/
 ```
@@ -56,8 +53,9 @@ The downloader in `bot/services/downloader.py` runs the local `yabook-downloader
 - Docker and Docker Compose
 - A Telegram bot token from `@BotFather`
 - A Linux server with Docker Engine
-- The `yabook-downloader` Docker image built on the server
-- A shared `/opt/yabook` directory on the server
+- The downloader HTTP API running in Docker
+- A shared Docker network named `yabooks-net`, joined by the downloader and bot
+- A server `/opt/yabook` directory for local files when the API uses local storage
 
 ## Configuration
 
@@ -66,10 +64,11 @@ Create `.env` in the project root:
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
 YABOOK_DIR=/opt/yabook
-YABOOK_IMAGE=yabook-downloader
+ALLOWED_USER_IDS=123456789
 DOWNLOAD_TIMEOUT=3600
-DOWNLOADER_FILE_LOG_ENABLED=true
-DOWNLOADER_BOT_LOG_ENABLED=true
+YABOOK_API_URL=http://yabooks:8000
+PUBLIC_FILES_BASE_URL=https://bot.example.com:8080
+FILE_SERVER_SECRET=replace-with-a-long-random-secret
 ```
 
 The fields are loaded in `bot/config/settings.py`:
@@ -77,26 +76,25 @@ The fields are loaded in `bot/config/settings.py`:
 | Variable | Required | Purpose |
 |---|---:|---|
 | `BOT_TOKEN` | Yes | Telegram bot token |
-| `YABOOK_DIR` | No; defaults to `/opt/yabook` | Shared directory containing `MyBooks` |
-| `YABOOK_IMAGE` | No; defaults to `yabook-downloader` | Local downloader Docker image |
+| `YABOOK_DIR` | No; defaults to `/opt/yabook` | Bot-side directory used to serve files when the API uses local storage |
+| `YABOOK_BOOKS_DIR_NAME` | No; defaults to `MyBooks` | Subdirectory used for bot-side local files |
+| `YABOOK_API_URL` | No; defaults to `http://yabooks:8000` | Downloader API URL on the shared Docker network |
 | `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
-| `DOWNLOADER_FILE_LOG_ENABLED` | No; defaults to `true` | Store downloader stdout/stderr logs on disk |
-| `DOWNLOADER_BOT_LOG_ENABLED` | No; defaults to `true` | Print received NDJSON downloader events in bot Docker logs |
-| `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Server retention time for downloaded files |
+| `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Retention time for bot-side local files and links |
+| `FILE_SERVER_SECRET` | Required outside `APP_ENV=test` | Secret used to sign local file links |
 | `PUBLIC_FILES_BASE_URL` | No; defaults to `http://127.0.0.1:8080` | Public or LAN base URL for downloadable `.m4b` links |
 | `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Minimum random share of downloads sent with a stored URL parameter |
 | `MAX_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `40` | Maximum random share of downloads sent with a stored URL parameter |
-| `ALLOWED_USER_IDS` | Yes | Comma-separated Telegram user IDs |
+| `DOWNLOAD_PARAMETER_KEYS` | No | Comma-separated URL parameter names considered for download requests |
+| `ALLOWED_USER_IDS` | No; defaults to empty | Comma-separated Telegram user IDs allowed to use the bot |
 | `DAILY_DOWNLOAD_LIMIT` | No; defaults to `3` | Maximum accepted jobs per user in a rolling 24-hour window |
 | `DOWNLOAD_INTERVAL_MIN_SECONDS` | No; defaults to `3600` | Minimum random interval between user downloads |
 | `DOWNLOAD_INTERVAL_MAX_SECONDS` | No; defaults to `7200` | Maximum random interval between user downloads |
 | `DB_PATH` | No; defaults to `storage/db/bot.sqlite3` | SQLite queue and job database |
 | `BOT_ADMIN_ID` | No | Administrator Telegram ID |
-| `BOT_MODERATOR_IDS` | No | Reserved comma-separated moderator Telegram IDs |
 | `APP_ENV` | No; defaults to `dev` | Application environment: `dev`, `test`, or `prod` |
-| `APP_DEBUG` | No; defaults to `true` | Enables debug logging |
-| `HTTP_PROXY` | No | Reserved HTTP proxy URL |
-| `HTTPS_PROXY` | No | Reserved HTTPS proxy URL |
+| `APP_DEBUG` | No; defaults to `false` | Enables debug logging |
+| `WORKER_MAX_ATTEMPTS` | No; defaults to `3` | Maximum worker attempts before the bot marks a job failed |
 
 ## Language and Menu
 
@@ -110,8 +108,6 @@ The main keyboard provides:
 
 The bot implements pre-checkout validation and verifies successful Star payments before recording them.
 
-`BOT_MODERATOR_IDS`, `HTTP_PROXY`, and `HTTPS_PROXY` are loaded for future use but are not currently enforced.
-
 Do not commit `.env` or publish the Telegram bot token.
 
 ## Local Development
@@ -123,7 +119,7 @@ pip install -r requirements.txt
 python -m bot.main
 ```
 
-The final command starts polling after the required variables are set in `.env`.
+The final command starts polling after the required variables are set in `.env`. When running the bot directly on the same host as the API, set `YABOOK_API_URL=http://127.0.0.1:8000` in `.env`; `http://yabooks:8000` is the Docker-network address.
 
 To start the container in development mode:
 
@@ -152,18 +148,16 @@ make restart
 make logs
 make status
 make dev
+make restart-bot
+make update
 make db-reset
 make full-reset
 ```
 
-## Server Setup
+## Shared Docker Network
 
-The bot container mounts the Docker socket and `/opt/yabook` from the host:
+The downloader compose file attaches its `yabooks` service to a fixed-name `yabooks-net` network and creates it when it starts. The bot compose file joins the same network as an external network; no separate manual network creation is needed.
 
-- `/opt/yabook` is mounted into the bot at `/opt/yabook`
-- `/var/run/docker.sock` is mounted into the bot
-- `/opt/yabook` is mounted into `yabook-downloader` at `/app`
-- Downloaded `.m4b` files are sent directly to Telegram
-- Docker Compose does not publish an HTTP port or expose SSH credentials
+From the bot container, the API is available at `http://yabooks:8000`. Publishing the downloader port as `127.0.0.1:${YABOOK_API_PORT:-8000}:8000` is for requests from the server itself and is not used by the bot.
 
-The bot communicates with the Telegram Bot API over the network. The Docker downloader itself runs only on the server.
+Start the downloader compose project first, then the bot. Do not run `docker compose down` for the downloader while the bot container is attached to its network.

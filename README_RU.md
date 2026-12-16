@@ -2,24 +2,22 @@
 
 **Языки:** [English](README.md) | Русский
 
-Telegram-бот на Python 3.11 для загрузки книг с Yandex Books через удалённый Docker-хост.
+Telegram-бот на Python 3.11, который отправляет запросы на скачивание Yandex Books в HTTP API загрузчика.
 
-Проект использует Aiogram 3, Pydantic Settings и Docker SDK.
+Проект использует Aiogram 3 и Pydantic Settings. Docker Compose подключает бота к API загрузчика.
 
-## Текущий статус
-
-> Реализация находится на ранней стадии. Реализованы точка входа бота, команда `/start` и обработчик ссылок Yandex Books. Загрузчик запускается локально на сервере через Docker.
+## Как работает бот
 
 В частности:
 
 - Команда `/start` показывает краткую инструкцию по использованию.
 - Сообщения со ссылкой на `books.yandex.ru` запускают загрузчик.
-- Загрузка выполняется в отдельном потоке и не блокирует цикл polling.
-- Docker Compose запускает только контейнер с ботом.
-- Загрузчик запускается локально на сервере через Docker socket.
-- SSH-подключение и внешний HTTP-сервис выдачи файлов не используются.
+- Запросы сохраняются в SQLite и выполняются фоновым worker после назначенной задержки.
+- Worker создает задачу в постоянно работающем HTTP API загрузчика и получает прогресс через SSE.
+- `DAILY_DOWNLOAD_LIMIT` и интервал `DOWNLOAD_INTERVAL_MIN_SECONDS`–`DOWNLOAD_INTERVAL_MAX_SECONDS` применяются на стороне бота.
+- Идентификатор задачи загрузчика сохраняется в SQLite для восстановления после перезапуска бота.
 
-Сервис загрузки в `bot/services/downloader.py` запускает локальный образ `yabook-downloader`. Выполните `make build-downloader` или соберите образ из форка с поддержкой NDJSON перед запуском бота.
+Бот интегрируется с отдельным сервисом [Wadamir/YaBooks_downloader](https://github.com/Wadamir/YaBooks_downloader), который запускается и управляется независимо от бота.
 
 ## Структура проекта
 
@@ -42,10 +40,9 @@ Telegram-бот на Python 3.11 для загрузки книг с Yandex Book
     ├── handlers/
     ├── i18n/
     ├── keyboards/
-    ├── pipeline/
-    ├── repositories/
     ├── services/
-    │   └── downloader.py
+    │   ├── file_server.py
+    │   └── yabooks_client.py
     ├── utils/
     └── workers/
 ```
@@ -56,8 +53,9 @@ Telegram-бот на Python 3.11 для загрузки книг с Yandex Book
 - Docker и Docker Compose
 - Токен Telegram-бота от `@BotFather`
 - Linux-сервер с Docker Engine
-- Собранный Docker-образ `yabook-downloader` на сервере
-- Общая папка `/opt/yabook` на сервере
+- Запущенный HTTP API загрузчика в Docker
+- Общая Docker-сеть `yabooks-net`, к которой подключен загрузчик и будет подключен бот
+- Каталог `/opt/yabook` на сервере для локальных файлов, если API использует локальное хранилище
 
 ## Конфигурация
 
@@ -66,10 +64,11 @@ Telegram-бот на Python 3.11 для загрузки книг с Yandex Book
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
 YABOOK_DIR=/opt/yabook
-YABOOK_IMAGE=yabook-downloader
+ALLOWED_USER_IDS=123456789
 DOWNLOAD_TIMEOUT=3600
-DOWNLOADER_FILE_LOG_ENABLED=true
-DOWNLOADER_BOT_LOG_ENABLED=true
+YABOOK_API_URL=http://yabooks:8000
+PUBLIC_FILES_BASE_URL=https://bot.example.com:8080
+FILE_SERVER_SECRET=replace-with-a-long-random-secret
 ```
 
 Поля загружаются в `bot/config/settings.py`:
@@ -77,26 +76,25 @@ DOWNLOADER_BOT_LOG_ENABLED=true
 | Переменная | Обязательная | Назначение |
 |---|---:|---|
 | `BOT_TOKEN` | Да | Токен Telegram-бота |
-| `YABOOK_DIR` | Нет; по умолчанию `/opt/yabook` | Общая папка с каталогом `MyBooks` |
-| `YABOOK_IMAGE` | Нет; по умолчанию `yabook-downloader` | Локальный Docker-образ загрузчика |
+| `YABOOK_DIR` | Нет; по умолчанию `/opt/yabook` | Папка бота для раздачи файлов, если API использует локальное хранилище |
+| `YABOOK_BOOKS_DIR_NAME` | Нет; по умолчанию `MyBooks` | Подкаталог для локальных файлов бота |
+| `YABOOK_API_URL` | Нет; по умолчанию `http://yabooks:8000` | URL API загрузчика в общей Docker-сети |
 | `DOWNLOAD_TIMEOUT` | Нет; по умолчанию `3600` | Максимальное время загрузки в секундах |
-| `DOWNLOADER_FILE_LOG_ENABLED` | Нет; по умолчанию `true` | Сохранять stdout/stderr лог загрузчика на диске |
-| `DOWNLOADER_BOT_LOG_ENABLED` | Нет; по умолчанию `true` | Выводить полученные NDJSON-события загрузчика в Docker-лог бота |
-| `FILE_RETENTION_SECONDS` | Нет; по умолчанию `86400` | Время хранения скачанного файла на сервере |
+| `FILE_RETENTION_SECONDS` | Нет; по умолчанию `86400` | Время хранения локальных файлов и ссылок бота |
+| `FILE_SERVER_SECRET` | Обязательно вне `APP_ENV=test` | Секрет для подписи ссылок на локальные файлы |
 | `PUBLIC_FILES_BASE_URL` | Нет; по умолчанию `http://127.0.0.1:8080` | Публичный или локальный базовый адрес ссылок на `.m4b` |
 | `MIN_DOWNLOAD_PARAMETER_PERCENT` | Нет; по умолчанию `20` | Минимальная случайная доля загрузок со сохранённым параметром URL |
 | `MAX_DOWNLOAD_PARAMETER_PERCENT` | Нет; по умолчанию `40` | Максимальная случайная доля загрузок со сохранённым параметром URL |
-| `ALLOWED_USER_IDS` | Да | Telegram ID пользователей через запятую |
+| `DOWNLOAD_PARAMETER_KEYS` | Нет | Имена URL-параметров для случайного использования, через запятую |
+| `ALLOWED_USER_IDS` | Нет; по умолчанию пусто | Telegram ID пользователей, которым разрешено пользоваться ботом |
 | `DAILY_DOWNLOAD_LIMIT` | Нет; по умолчанию `3` | Максимум принятых задач на пользователя за скользящие 24 часа |
 | `DOWNLOAD_INTERVAL_MIN_SECONDS` | Нет; по умолчанию `3600` | Минимальный случайный разрыв между загрузками одного пользователя |
 | `DOWNLOAD_INTERVAL_MAX_SECONDS` | Нет; по умолчанию `7200` | Максимальный случайный разрыв между загрузками одного пользователя |
 | `DB_PATH` | Нет; по умолчанию `storage/db/bot.sqlite3` | SQLite-база очереди и задач |
 | `BOT_ADMIN_ID` | Нет | Telegram ID администратора |
-| `BOT_MODERATOR_IDS` | Нет | Зарезервированные Telegram ID модераторов через запятую |
 | `APP_ENV` | Нет; по умолчанию `dev` | Окружение приложения: `dev`, `test` или `prod` |
-| `APP_DEBUG` | Нет; по умолчанию `true` | Включает отладочное логирование |
-| `HTTP_PROXY` | Нет | Зарезервированный HTTP-прокси |
-| `HTTPS_PROXY` | Нет | Зарезервированный HTTPS-прокси |
+| `APP_DEBUG` | Нет; по умолчанию `false` | Включает отладочное логирование |
+| `WORKER_MAX_ATTEMPTS` | Нет; по умолчанию `3` | Максимум попыток worker перед пометкой задачи как ошибочной |
 
 ## Язык и меню
 
@@ -110,8 +108,6 @@ DOWNLOADER_BOT_LOG_ENABLED=true
 
 Бот проверяет pre-checkout-запрос и успешную оплату Stars перед сохранением пожертвования.
 
-`BOT_MODERATOR_IDS`, `HTTP_PROXY` и `HTTPS_PROXY` загружаются для будущего использования, но пока не применяются.
-
 Не коммитьте `.env` и не публикуйте токен Telegram-бота.
 
 ## Локальная разработка
@@ -123,7 +119,7 @@ pip install -r requirements.txt
 python -m bot.main
 ```
 
-После настройки обязательных переменных в `.env` последняя команда запускает polling.
+После настройки обязательных переменных в `.env` последняя команда запускает polling. Если запускать бота напрямую на том же сервере, где работает API, укажите `YABOOK_API_URL=http://127.0.0.1:8000`; адрес `http://yabooks:8000` доступен из Docker-сети.
 
 Запустить контейнер в режиме разработки:
 
@@ -152,18 +148,16 @@ make restart
 make logs
 make status
 make dev
+make restart-bot
+make update
 make db-reset
 make full-reset
 ```
 
-## Настройка сервера
+## Настройка общей сети
 
-Контейнер бота монтирует Docker socket и каталог `/opt/yabook` с хоста:
+Compose загрузчика подключает сервис `yabooks` к сети с фиксированным именем `yabooks-net` и создает ее при запуске. Compose бота подключается к этой же сети как к внешней; сеть отдельно вручную создавать не нужно.
 
-- `/opt/yabook` монтируется в бот по адресу `/opt/yabook`
-- `/var/run/docker.sock` монтируется в контейнер бота
-- `/opt/yabook` монтируется в `yabook_img` как `/app`
-- Скачанные `.m4b` отправляются прямо в Telegram
-- Docker Compose не публикует HTTP-порт и не содержит SSH-пароль
+Из контейнера бота API доступен по адресу `http://yabooks:8000`. Публикация порта загрузчика на `127.0.0.1:${YABOOK_API_PORT:-8000}:8000` предназначена для запросов с самого сервера и не используется ботом.
 
-Telegram-соединение бота всё равно работает через Bot API. Сам загрузчик выполняется только на сервере.
+Запустите compose загрузчика первым, затем compose бота. Не останавливайте compose загрузчика командой `docker compose down`, пока контейнер бота подключен к его сети.
