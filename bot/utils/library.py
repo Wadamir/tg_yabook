@@ -232,6 +232,53 @@ def _library_format_duration(user_id: int, duration: tuple[int, int]) -> str:
     return " ".join(parts)
 
 
+TELEGRAM_PHOTO_CAPTION_LIMIT = 1024
+
+
+def _truncate_library_description(
+    base_caption: str,
+    description: str,
+    description_label: str,
+) -> str:
+    if not description:
+        return base_caption
+
+    prefix = (
+        f"\n\n<b>{escape(description_label)}</b>\n"
+        "<blockquote expandable>"
+    )
+    suffix = "</blockquote>"
+    fixed_length = len(base_caption) + len(prefix) + len(suffix)
+    available_length = TELEGRAM_PHOTO_CAPTION_LIMIT - fixed_length
+    if available_length <= 0:
+        return base_caption
+
+    escaped_description = escape(description)
+    if len(escaped_description) <= available_length:
+        truncated_description = escaped_description
+    else:
+        ellipsis = "..."
+        truncated_description = ""
+        low = 0
+        high = len(description)
+        while low <= high:
+            cut = (low + high) // 2
+            candidate = f"{escape(description[:cut].rstrip())}{ellipsis}"
+            if len(candidate) <= available_length:
+                truncated_description = candidate
+                low = cut + 1
+            else:
+                high = cut - 1
+
+    if not truncated_description:
+        return base_caption
+
+    result = f"{base_caption}{prefix}{truncated_description}{suffix}"
+    if len(result) > TELEGRAM_PHOTO_CAPTION_LIMIT:
+        return base_caption
+    return result
+
+
 def build_library_download_text(
     user_id: int,
     item: dict | None,
@@ -345,19 +392,11 @@ def build_library_card(
     caption_lines.append(details)
     caption = "\n".join(caption_lines)
     if description:
-        escaped_description = escape(description)
-        description_block = (
-            f"<b>{escape(tr_user(user_id, 'library_description'))}</b>\n"
-            "<blockquote expandable>"
-            "{description}"
-            "</blockquote>"
+        caption = _truncate_library_description(
+            caption,
+            description,
+            tr_user(user_id, "library_description"),
         )
-        suffix = f"\n\n{description_block.format(description=escaped_description)}"
-        max_description_length = 1024 - len(caption) - len(suffix) + len(escaped_description)
-        if max_description_length < len(escaped_description):
-            escaped_description = f"{escaped_description[:max(0, max_description_length - 3)].rstrip()}..."
-            suffix = f"\n\n{description_block.format(description=escaped_description)}"
-        caption = f"{caption}{suffix}"
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
             [
