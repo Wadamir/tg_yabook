@@ -19,7 +19,7 @@ from bot.keyboards.main import main_keyboard
 from bot.utils.access import is_admin_user, is_allowed_user
 from bot.utils.files import delete_m4b_file, list_m4b_files
 from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
-from bot.utils.library import build_library_page
+from bot.utils.library import build_library_card, build_library_page
 
 router = Router(name="callbacks")
 database: Database | None = None
@@ -62,7 +62,7 @@ async def library_page(callback: CallbackQuery) -> None:
 
     await callback.answer()
     try:
-        payload = await yabooks_client.get_library(limit=10, offset=offset)
+        payload = await yabooks_client.get_library(limit=5, offset=offset)
     except YabooksApiError as exc:
         logger.warning(
             "[library] page failed user_id={} offset={} error={}",
@@ -83,6 +83,84 @@ async def library_page(callback: CallbackQuery) -> None:
             parse_mode="HTML",
             reply_markup=keyboard,
         )
+
+
+@router.callback_query(F.data.startswith("library_card:"))
+async def library_card(callback: CallbackQuery) -> None:
+    if not is_allowed_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    if yabooks_client is None:
+        await callback.answer(tr_user(callback.from_user.id, "internal_error"), show_alert=True)
+        return
+
+    parts = (callback.data or "").split(":", 2)
+    if len(parts) != 3:
+        await callback.answer()
+        return
+    try:
+        offset = int(parts[1])
+    except ValueError:
+        await callback.answer()
+        return
+    object_id = parts[2].strip()
+    if offset < 0 or not object_id:
+        await callback.answer()
+        return
+
+    await callback.answer()
+    try:
+        payload = await yabooks_client.get_library(limit=5, offset=offset)
+    except YabooksApiError as exc:
+        logger.warning(
+            "[library] card failed user_id={} offset={} error={}",
+            callback.from_user.id,
+            offset,
+            exc,
+        )
+        await callback.answer(
+            tr_user(callback.from_user.id, "library_link_error"),
+            show_alert=True,
+        )
+        return
+
+    items = payload.get("items")
+    item = next(
+        (
+            entry
+            for entry in items
+            if isinstance(entry, dict)
+            and str(entry.get("object_id") or "").strip() == object_id
+        ),
+        None,
+    ) if isinstance(items, list) else None
+    if item is None:
+        await callback.answer(
+            tr_user(callback.from_user.id, "library_card_not_found"),
+            show_alert=True,
+        )
+        return
+
+    cover_url, caption, keyboard = build_library_card(
+        callback.from_user.id,
+        item,
+        offset,
+    )
+    if callback.message is not None:
+        accessible_message = cast(Message, callback.message)
+        if cover_url:
+            await accessible_message.answer_photo(
+                cover_url,
+                caption=caption,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
+        else:
+            await accessible_message.answer(
+                caption,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
 
 
 @router.callback_query(F.data.startswith("library_link:"))

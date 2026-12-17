@@ -5,7 +5,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from bot.i18n.helpers import tr_user
 
 
-LIBRARY_PAGE_SIZE = 10
+LIBRARY_PAGE_SIZE = 5
 
 
 def _library_type(user_id: int, content_type: object) -> str:
@@ -21,6 +21,72 @@ def _library_icon(content_type: object) -> str:
     if value == "comicbook":
         return "📚"
     return "📖"
+
+
+def _library_author(item: dict) -> str:
+    authors = item.get("authors")
+    if isinstance(authors, list) and authors:
+        return ", ".join(str(author).strip() for author in authors if str(author).strip())
+    return str(item.get("author") or "—").strip() or "—"
+
+
+def _library_cover(item: dict) -> str:
+    for key in ("cover_url", "cover", "image_url", "poster_url"):
+        cover = str(item.get(key) or "").strip()
+        if cover:
+            return cover
+    return ""
+
+
+def build_library_card(
+    user_id: int,
+    item: dict,
+    offset: int,
+) -> tuple[str, str, InlineKeyboardMarkup]:
+    name = str(item.get("title") or "—").strip() or "—"
+    author = _library_author(item)
+    content_type_value = item.get("content_type")
+    content_type = _library_type(user_id, content_type_value)
+    year = item.get("original_year")
+    if not isinstance(year, int):
+        for key in ("year", "publication_year", "published_year"):
+            year = item.get(key)
+            if isinstance(year, int):
+                break
+    year_text = str(year) if isinstance(year, int) else "—"
+    description = str(
+        item.get("description")
+        or item.get("short_description")
+        or item.get("annotation")
+        or "—"
+    ).strip()
+    if len(description) > 800:
+        description = f"{description[:797].rstrip()}..."
+
+    caption = (
+        f"<b>{escape(name)}</b>\n"
+        f"👤 {escape(author)}\n"
+        f"{_library_icon(content_type_value)} {escape(content_type)} • {escape(year_text)}\n\n"
+        f"<b>{escape(tr_user(user_id, 'library_description'))}</b>\n"
+        f"<blockquote expandable>{escape(description)}</blockquote>"
+    )
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=tr_user(user_id, "library_download"),
+                    callback_data=f"library_link:{str(item.get('object_id') or '').strip()}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=tr_user(user_id, "library_back"),
+                    callback_data=f"library_page:{offset}",
+                )
+            ],
+        ]
+    )
+    return _library_cover(item), caption, keyboard
 
 
 def build_library_page(
@@ -51,11 +117,7 @@ def build_library_page(
             continue
         number = offset + page_index
         name = str(item.get("title") or "—").strip() or "—"
-        authors = item.get("authors")
-        if isinstance(authors, list) and authors:
-            author = ", ".join(str(author) for author in authors)
-        else:
-            author = str(item.get("author") or "—").strip() or "—"
+        author = _library_author(item)
         content_type_value = item.get("content_type")
         content_type = _library_type(user_id, content_type_value)
         icon = _library_icon(content_type_value)
@@ -98,7 +160,7 @@ def build_library_page(
         number_row.append(
             InlineKeyboardButton(
                 text=str(number),
-                callback_data=f"library_link:{object_id}",
+                callback_data=f"library_card:{offset}:{object_id}",
             )
         )
         if len(number_row) == 5:

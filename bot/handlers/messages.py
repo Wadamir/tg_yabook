@@ -288,7 +288,7 @@ async def handle_text(message: Message) -> None:
             await message.answer(tr_user(user_id, "internal_error"))
             return
         try:
-            payload = await yabooks_client.get_library(limit=10, offset=0)
+            payload = await yabooks_client.get_library(limit=5, offset=0)
         except YabooksApiError as exc:
             logger.warning("[library] page failed user_id={} error={}", user_id, exc)
             await message.answer(tr_user(user_id, "library_link_error"))
