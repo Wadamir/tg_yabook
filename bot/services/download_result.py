@@ -1,10 +1,6 @@
 from dataclasses import dataclass
-from pathlib import Path
-
-
 @dataclass(frozen=True)
 class DownloadResult:
-    file_path: Path | None
     progress_code: str = "reading_info"
     title: str | None = None
     author: str | None = None

@@ -6,7 +6,6 @@ class Settings(BaseSettings):
     yabook_dir: str = "/opt/yabook"
     yabook_books_dir_name: str = "MyBooks"
     download_timeout: int = 3600
-    file_retention_seconds: int = 86400
     allowed_user_ids: str = ""
     daily_download_limit: int = 3
     download_interval_min_seconds: int = 3600
@@ -15,9 +14,7 @@ class Settings(BaseSettings):
     bot_admin_id: str = ""
     app_env: str = "dev"
     app_debug: bool = False
-    public_files_base_url: str = "http://127.0.0.1:8080"
     yabook_api_url: str = "http://yabooks:8000"
-    file_server_secret: str = "change-me-in-production"
     min_download_parameter_percent: int = 20
     max_download_parameter_percent: int = 40
     download_parameter_keys: str = "utm_place,utm_source,utm_medium,utm_campaign"
@@ -31,17 +28,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_download_limits(self):
-        if self.app_env != "test" and (
-            not self.file_server_secret
-            or self.file_server_secret == "change-me-in-production"
-        ):
-            raise ValueError(
-                "file_server_secret must be configured outside test environment"
-            )
         if self.app_env not in {"dev", "test", "prod"}:
             raise ValueError("app_env must be one of: dev, test, prod")
-        if self.file_retention_seconds < 0:
-            raise ValueError("file_retention_seconds must not be negative")
         if not 0 <= self.min_download_parameter_percent <= 100:
             raise ValueError("min_download_parameter_percent must be between 0 and 100")
         if not 0 <= self.max_download_parameter_percent <= 100:

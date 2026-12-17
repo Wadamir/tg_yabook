@@ -10,8 +10,6 @@ services:
       - .:/app
       - /opt/yabook:/opt/yabook
       - ./storage:/app/storage
-    ports:
-      - "8080:8080"
     command: python -m bot.main
     mem_limit: 512m
     cpus: 0.50

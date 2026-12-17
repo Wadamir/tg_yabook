@@ -73,7 +73,6 @@ TEXTS = {
     "files_empty": "Файлы .m4b не найдены.",
     "file_link": "Открыть ссылку",
     "files_table_header": "Файл - Дата создания",
-    "file_get_link": "Получить ссылку",
     "file_delete_disk": "Удалить с диска",
     "file_delete_confirm": "Удалить этот файл?",
     "file_delete_confirm_yes": "Да, удалить",
@@ -110,11 +109,8 @@ TEXTS = {
     "job_completed": "✅ Ваша задача успешно выполнена.",
     "download_link_ready": (
         "✅ Аудиокнига готова:\n{url}\n\n"
-        "🔗 Ссылка для скачивания будет доступна в течение {retention}."
+        "🔗 Ссылка ведёт в библиотеку сервиса загрузки."
     ),
-    "retention_1_hour": "1 час",
-    "retention_24_hours": "24 часа",
-    "retention_hours": "{hours} часов",
     "duration_hours_minutes": "{hours} ч {minutes} мин",
 
     "unsupported_platform": "❌ Отправьте корректную ссылку Yandex Books.",

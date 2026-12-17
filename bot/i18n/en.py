@@ -73,7 +73,6 @@ TEXTS = {
     "files_empty": "No .m4b files found.",
     "file_link": "Open download link",
     "files_table_header": "File - Created",
-    "file_get_link": "Get link",
     "file_delete_disk": "Delete from disk",
     "file_delete_confirm": "Delete this file?",
     "file_delete_confirm_yes": "Yes, delete",
@@ -110,11 +109,8 @@ TEXTS = {
     "job_completed": "✅ Your job has been completed successfully.",
     "download_link_ready": (
         "✅ Your audiobook is ready:\n{url}\n\n"
-        "🔗 The download link will be available for {retention}."
+        "🔗 The link is served by the downloader library."
     ),
-    "retention_1_hour": "1 hour",
-    "retention_24_hours": "24 hours",
-    "retention_hours": "{hours} hours",
     "duration_hours_minutes": "{hours} h {minutes} min",
 
     "unsupported_platform": "❌ Please send a valid Yandex Books link.",

@@ -22,9 +22,8 @@ from bot.handlers.messages import configure_database
 from bot.i18n.helpers import configure_i18n
 from bot.setup import setup_bot
 from bot.config.settings import settings
-from bot.workers.download_worker import download_worker, retention_worker
+from bot.workers.download_worker import download_worker
 from bot.utils.startup import StartupCheckError, verify_startup_dependencies
-from bot.services.file_server import create_file_server
 from bot.services.yabooks_client import YabooksApiClient
 
 
@@ -40,11 +39,10 @@ async def main() -> None:
     )
     logger.info("Application configuration loaded [success]")
     logger.info(
-        "Yabook configuration: env={} debug={} db={} yabook_dir={} api={}",
+        "Yabook configuration: env={} debug={} db={} api={}",
         settings.app_env,
         settings.app_debug,
         settings.db_path,
-        settings.yabook_dir,
         settings.yabook_api_url,
     )
     logger.info(
@@ -67,14 +65,10 @@ async def main() -> None:
     configure_commands(database)
     configure_callbacks(database)
 
-    file_server_runner = await create_file_server()
-    logger.info("Signed file server started on port 8080 [success]")
-
     try:
         await verify_startup_dependencies()
     except StartupCheckError as exc:
         logger.critical("Yabook startup check failed: {}", exc)
-        await file_server_runner.cleanup()
         await bot.session.close()
         database.close()
         raise SystemExit(str(exc)) from exc
@@ -104,9 +98,7 @@ async def main() -> None:
     download_task = asyncio.create_task(
         download_worker(bot, database, yabooks_client)
     )
-    retention_task = asyncio.create_task(retention_worker(database))
     logger.info("Yabook download worker started [success]")
-    logger.info("Yabook retention worker started [success]")
     logger.info(
         "[startup] Background workers started startup_ms={:.0f}",
         (time.perf_counter() - started_at) * 1000,
@@ -126,9 +118,7 @@ async def main() -> None:
                 await asyncio.sleep(5)
     finally:
         download_task.cancel()
-        retention_task.cancel()
-        await asyncio.gather(download_task, retention_task, return_exceptions=True)
-        await file_server_runner.cleanup()
+        await asyncio.gather(download_task, return_exceptions=True)
         await api_session.close()
         await bot.session.close()
         database.close()

@@ -4,7 +4,6 @@ import unicodedata
 from pathlib import Path
 
 from bot.config.settings import settings
-from bot.services.file_server import build_signed_download_url
 
 
 def to_ascii_slug(name: str) -> str:
@@ -47,7 +46,6 @@ def list_m4b_files(limit: int = 20) -> list[dict]:
             "name": path.name,
             "size_bytes": stat.st_size,
             "created_at": created_at,
-            "signed_url": build_signed_download_url(path),
             "slug": to_ascii_slug(path.stem),
         })
     return result

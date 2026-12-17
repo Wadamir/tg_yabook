@@ -1,6 +1,5 @@
 import asyncio
 import time
-from pathlib import Path
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
@@ -9,14 +8,8 @@ from loguru import logger
 from bot.config.settings import settings
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
-from bot.services.file_server import build_signed_download_url
 from bot.services.download_result import DownloadResult
 from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
-from bot.utils.formatting import format_retention
-
-
-def build_download_url(audiobook_path: Path) -> str:
-    return build_signed_download_url(audiobook_path)
 
 
 async def _download_worker_loop(
@@ -63,7 +56,6 @@ async def _download_worker_loop(
         )
 
         download_result: DownloadResult | None = None
-        audiobook_path: Path | None = None
         progress_message_id = job["progress_message_id"]
         progress_text = tr_user(int(job["user_id"]), "reading_info")
         loop = asyncio.get_running_loop()
@@ -73,14 +65,6 @@ async def _download_worker_loop(
         progress_extra = ""
         progress_updates_enabled = True
         last_progress_at = 0.0
-
-        before_files = {
-            path.resolve()
-            for path in (
-                Path(settings.yabook_dir) / settings.yabook_books_dir_name
-            ).rglob("*.m4b")
-            if path.is_file()
-        }
 
         async def edit_progress(text: str) -> None:
             nonlocal progress_text, progress_message_id
@@ -177,34 +161,9 @@ async def _download_worker_loop(
                 progress_variant = (progress_variant + 1) % 10
                 variant_key = f"progress_{progress_variant + 1}"
                 variant = tr_user(user_id, variant_key)
-                size_text = ""
-                candidates = list(
-                    (
-                        Path(settings.yabook_dir)
-                        / settings.yabook_books_dir_name
-                    ).rglob("*.m4b")
-                )
-                if candidates:
-                    latest = max(
-                        (
-                            path
-                            for path in candidates
-                            if path.is_file()
-                            and path.resolve() not in before_files
-                        ),
-                        key=lambda path: path.stat().st_mtime,
-                        default=None,
-                    )
-                    if latest is not None:
-                        size_mb = latest.stat().st_size / 1024 / 1024
-                        size_text = "\n" + tr_user(
-                            user_id,
-                            "downloading_file",
-                            size=f"{size_mb:.1f} MB",
-                        )
                 base = tr_user(user_id, progress_status)
                 await edit_progress(
-                    f"{base}{progress_extra}{size_text}\n\n{variant}"
+                    f"{base}{progress_extra}\n\n{variant}"
                 )
 
         heartbeat_task = asyncio.create_task(heartbeat())
@@ -326,14 +285,12 @@ async def _download_worker_loop(
                 metadata_callback=metadata_progress,
                 event_callback=downloader_event,
             )
-            audiobook_path = download_result.file_path
             if not database.mark_completed(
                 int(job["id"]),
-                str(audiobook_path) if audiobook_path is not None else None,
+                None,
             ):
                 logger.warning(
-                    "[worker] job was cancelled while downloading; file={} job_id={}",
-                    audiobook_path,
+                    "[worker] job was cancelled while downloading; job_id={}",
                     job["id"],
                 )
                 progress_updates_enabled = False
@@ -347,35 +304,20 @@ async def _download_worker_loop(
                 "reading_info",
             }:
                 progress_status = str(progress_code)
-            file_size = audiobook_path.stat().st_size if audiobook_path else 0
             logger.info(
                 "[timing] stage=yabook_download "
-                "duration_ms={:.0f} job_id={} user_id={} "
-                "file={} size_bytes={} size_mb={:.1f} result=success",
+                "duration_ms={:.0f} job_id={} user_id={} result=success",
                 (time.perf_counter() - job_started) * 1000,
                 job["id"],
                 job["user_id"],
-                audiobook_path or "stored remotely",
-                file_size,
-                file_size / 1024 / 1024,
             )
 
             download_url = download_result.download_url
-            if not download_url and audiobook_path is not None:
-                download_url = build_download_url(audiobook_path)
             if not download_url:
                 raise YabooksApiError(
                     "Downloader completed without a usable download link.",
                     error_code="result_missing",
                 )
-            language = database.get_user_language(int(job["user_id"])) or "en"
-            retention_text = format_retention(
-                language,
-                download_result.download_url_expires_in
-                or settings.file_retention_seconds,
-                tr_user,
-            )
-
             database.set_job_metadata(
                 job_id,
                 title=download_result.title,
@@ -393,20 +335,10 @@ async def _download_worker_loop(
                 reviews=download_result.reviews,
                 metadata=download_result.metadata,
             )
-            if audiobook_path is not None:
-                database.save_download_url(
-                    download_url=str(job["url"]),
-                    slug=str(job["slug"]) if job["slug"] else None,
-                    file_path=str(audiobook_path),
-                    public_url=download_url,
-                    retention_seconds=settings.file_retention_seconds,
-                    last_user_id=int(job["user_id"]),
-                )
             final_text = tr_user(
                 int(job["user_id"]),
                 "download_link_ready",
                 url=download_url,
-                retention=retention_text,
             )
             if progress_message_id is not None:
                 delivery_started = time.perf_counter()
@@ -460,11 +392,9 @@ async def _download_worker_loop(
                     disable_web_page_preview=True,
                 )
             logger.info(
-                "[worker] download link delivered job_id={} user_id={} file={} retention_seconds={}",
+                "[worker] download link delivered job_id={} user_id={}",
                 job["id"],
                 job["user_id"],
-                audiobook_path,
-                settings.file_retention_seconds,
             )
             logger.info(
                 "[timing] stage=job_total duration_ms={:.0f} "
@@ -488,14 +418,7 @@ async def _download_worker_loop(
                 downloader_error_code,
                 exc,
             )
-            if audiobook_path is not None:
-                database.mark_delivery_failed(
-                    int(job["id"]),
-                    str(exc),
-                    str(audiobook_path),
-                )
-            else:
-                database.mark_failed(int(job["id"]), str(exc))
+            database.mark_failed(int(job["id"]), str(exc))
             try:
                 failed_title = str(job["title"] or "").strip()
                 if not failed_title:
@@ -581,41 +504,6 @@ async def download_worker(
             logger.exception(
                 "[worker] unexpected worker error; reset {} processing jobs and restart: {}",
                 reset_count,
-                exc,
-            )
-            await asyncio.sleep(5)
-
-
-async def _retention_worker_loop(database: Database) -> None:
-    while True:
-        for row in database.get_expired_download_urls():
-            file_path = Path(str(row["file_path"]))
-            try:
-                file_path.unlink(missing_ok=True)
-            except OSError as exc:
-                logger.exception("Could not remove expired file {}: {}", file_path, exc)
-                continue
-            database.remove_download_url_by_file(str(file_path))
-        for row in database.files_to_expire(settings.file_retention_seconds):
-            file_path = Path(str(row["file_path"]))
-            try:
-                file_path.unlink(missing_ok=True)
-            except OSError as exc:
-                logger.exception("Could not remove failed download file {}: {}", file_path, exc)
-                continue
-            database.mark_expired(int(row["id"]))
-        await asyncio.sleep(60)
-
-
-async def retention_worker(database: Database) -> None:
-    while True:
-        try:
-            await _retention_worker_loop(database)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            logger.exception(
-                "[retention-worker] unexpected error; restarting: {}",
                 exc,
             )
             await asyncio.sleep(5)

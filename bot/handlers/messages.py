@@ -183,10 +183,6 @@ async def handle_text(message: Message) -> None:
                     table_rows.append(f"{index}. {relative} - {created}")
                     keyboard_rows.append([
                         InlineKeyboardButton(
-                            text=f"🔗 {tr_user(user_id, 'file_get_link')} {index}",
-                            url=item["signed_url"],
-                        ),
-                        InlineKeyboardButton(
                             text=f"🗑 {tr_user(user_id, 'file_delete_disk')} {index}",
                             callback_data=f"file_delete_request:{index}",
                         ),
@@ -538,65 +534,6 @@ async def handle_text(message: Message) -> None:
             int(inflight["id"]),
             user_id,
             subscriber_message_id,
-        )
-        return
-
-    active_download = database.get_active_download(
-        canonical_url,
-        slug=slug,
-    )
-    if active_download is not None:
-        cached_job_id = database.create_cached_job(
-            user_id=user_id,
-            url=canonical_url,
-            slug=slug,
-            file_path=str(active_download["file_path"]),
-            daily_limit=settings.daily_download_limit,
-        )
-        if cached_job_id is None:
-            limit_text = send_queue_full_message(database, user_id)
-            try:
-                await initial_progress.edit_text(limit_text, parse_mode="HTML")
-            except Exception:
-                await message.answer(limit_text, parse_mode="HTML")
-            return
-        language = database.get_user_language(user_id) or "en"
-        remaining_seconds = max(
-            0,
-            int(float(active_download["expires_at"]) - time.time()),
-        )
-        hours = remaining_seconds / 3600
-        if language == "ru":
-            if remaining_seconds < 3600:
-                retention = f"{max(1, remaining_seconds // 60)} мин"
-            else:
-                retention = f"{hours:.1f} ч"
-        else:
-            if remaining_seconds < 3600:
-                retention = f"{max(1, remaining_seconds // 60)} min"
-            else:
-                retention = f"{hours:.1f} hours"
-        link_text = tr_user(
-            user_id,
-            "download_link_ready",
-            url=str(active_download["public_url"]),
-            retention=retention,
-        )
-        try:
-            await initial_progress.edit_text(
-                link_text,
-                disable_web_page_preview=True,
-            )
-        except Exception:
-            await message.answer(
-                link_text,
-                disable_web_page_preview=True,
-            )
-        logger.info(
-            "[cache] active download returned user_id={} url={} file={}",
-            user_id,
-            canonical_url,
-            active_download["file_path"],
         )
         return
 

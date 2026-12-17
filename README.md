@@ -41,7 +41,6 @@ The bot integrates with the separate [Wadamir/YaBooks_downloader](https://github
     ├── i18n/
     ├── keyboards/
     ├── services/
-    │   ├── file_server.py
     │   └── yabooks_client.py
     ├── utils/
     └── workers/
@@ -55,7 +54,7 @@ The bot integrates with the separate [Wadamir/YaBooks_downloader](https://github
 - A Linux server with Docker Engine
 - The downloader HTTP API running in Docker
 - A shared Docker network named `yabooks-net`, joined by the downloader and bot
-- A server `/opt/yabook` directory for bot-side file copies when the downloader API uses local storage
+- An optional `/opt/yabook` directory for the bot's legacy local-file admin tools
 
 ## Configuration
 
@@ -63,40 +62,29 @@ Create `.env` in the project root:
 
 ```dotenv
 BOT_TOKEN=1234567890:ABCdefGhIJKlmNoPQRsTUVwXyZ
-ALLOWED_USER_IDS=123456789
-# Optional admin ID; the admin is also allowed to use the bot
+ALLOWED_USER_IDS=123456789,987654321
+# Optional administrator ID; it also grants access to the bot
 # BOT_ADMIN_ID=123456789
-FILE_SERVER_SECRET=replace-with-a-long-random-secret
 YABOOK_API_URL=http://yabooks:8000
-PUBLIC_FILES_BASE_URL=http://YOUR_SERVER_IP:8080
 DAILY_DOWNLOAD_LIMIT=3
 DOWNLOAD_INTERVAL_MIN_SECONDS=3600
 DOWNLOAD_INTERVAL_MAX_SECONDS=7200
 ```
 
-The fields are loaded in `bot/config/settings.py`. Other settings below can be omitted and use their listed defaults. If `ALLOWED_USER_IDS` is empty and `BOT_ADMIN_ID` is unset, nobody can submit requests. For locally stored results, set `PUBLIC_FILES_BASE_URL` to an address users can reach; its default `127.0.0.1` is only reachable from the bot host.
+The fields are loaded in `bot/config/settings.py`. Other settings below can be omitted and use their listed defaults. Set either `ALLOWED_USER_IDS` or `BOT_ADMIN_ID` so at least one person can use the bot. The downloader returns the public book link. Configure its `PUBLIC_SERVER` to an address Telegram users can reach; the bot does not need a public file-server URL or its own signing secret.
 
-Generate a signing secret with Python and put the output in `.env` as `FILE_SERVER_SECRET`:
-
-```bash
-python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
-```
-
-Keep this value private and do not commit `.env`. Changing the secret invalidates previously issued local file links.
+Compose mounts `./storage` into the bot container for its SQLite database. It also mounts `/opt/yabook` for the optional local-file admin tools. If you override `DB_PATH` outside `/app/storage`, update the Compose volume so database state persists across container recreation.
 
 | Variable | Required | Purpose |
 |---|---:|---|
 | `BOT_TOKEN` | Yes | Telegram bot token |
-| `YABOOK_DIR` | No; defaults to `/opt/yabook` | Bot-side directory used to serve files when the API uses local storage |
-| `YABOOK_BOOKS_DIR_NAME` | No; defaults to `MyBooks` | Subdirectory used for bot-side local files |
+| `YABOOK_DIR` | No; defaults to `/opt/yabook` | Directory used by optional legacy local-file admin tools |
+| `YABOOK_BOOKS_DIR_NAME` | No; defaults to `MyBooks` | Subdirectory used by optional legacy local-file admin tools |
 | `YABOOK_API_URL` | No; defaults to `http://yabooks:8000` | Downloader API URL on the shared Docker network |
 | `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
-| `FILE_RETENTION_SECONDS` | No; defaults to `86400` | Retention time for bot-side local files and links |
-| `FILE_SERVER_SECRET` | Required outside `APP_ENV=test` | Secret used to sign local file links |
-| `PUBLIC_FILES_BASE_URL` | No; defaults to `http://127.0.0.1:8080` | Public or LAN base URL for downloadable `.m4b` links |
-| `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Minimum random share of downloads sent with a stored URL parameter |
-| `MAX_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `40` | Maximum random share of downloads sent with a stored URL parameter |
-| `DOWNLOAD_PARAMETER_KEYS` | No | Comma-separated URL parameter names considered for download requests |
+| `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Lower bound for the random chance of adding a stored URL parameter to a new request |
+| `MAX_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `40` | Upper bound for the random chance of adding a stored URL parameter to a new request |
+| `DOWNLOAD_PARAMETER_KEYS` | No; defaults to `utm_place,utm_source,utm_medium,utm_campaign` | Comma-separated URL parameter names considered for download requests |
 | `ALLOWED_USER_IDS` | No; defaults to empty | Comma-separated Telegram user IDs allowed to use the bot |
 | `DAILY_DOWNLOAD_LIMIT` | No; defaults to `3` | Maximum queued, processing, and completed jobs per user in a rolling 24-hour window; failed and unavailable links do not count |
 | `DOWNLOAD_INTERVAL_MIN_SECONDS` | No; defaults to `3600` | Minimum random interval between user downloads |
@@ -105,7 +93,7 @@ Keep this value private and do not commit `.env`. Changing the secret invalidate
 | `BOT_ADMIN_ID` | No | Administrator Telegram ID; grants admin features and access even if absent from `ALLOWED_USER_IDS` |
 | `APP_ENV` | No; defaults to `dev` | Application environment: `dev`, `test`, or `prod` |
 | `APP_DEBUG` | No; defaults to `false` | Enables debug logging |
-| `WORKER_MAX_ATTEMPTS` | No; defaults to `3` | Maximum worker attempts before the bot marks a job failed |
+| `WORKER_MAX_ATTEMPTS` | No; defaults to `3` | Maximum recovery attempts for a job left processing after a bot failure or restart |
 
 ## Language and Menu
 

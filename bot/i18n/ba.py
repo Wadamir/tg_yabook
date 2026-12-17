@@ -73,7 +73,6 @@ TEXTS = {
     "files_empty": ".m4b файлдар табылманы.",
     "file_link": "Күсереп алыу һылтанмаһын аса",
     "files_table_header": "Файл - Яһалған дата",
-    "file_get_link": "Һылтанма алырға",
     "file_delete_disk": "Дисктан юйырға",
     "file_delete_confirm": "Был файлды юйырғамы?",
     "file_delete_confirm_yes": "Эйе, юй",
@@ -110,11 +109,8 @@ TEXTS = {
     "job_completed": "✅ Мәсьәләһеғыҙ уңышлы тамамланды.",
     "download_link_ready": (
         "✅ Аудиокитап әҙер:\n{url}\n\n"
-        "🔗 Күсереп алыу һылтанмаһы {retention} буйына дейенә эшләй."
+        "🔗 Һылтанма күсереп алыу сервисы китапханаһына алып бара."
     ),
-    "retention_1_hour": "1 сәғәт",
-    "retention_24_hours": "24 сәғәт",
-    "retention_hours": "{hours} сәғәт",
     "duration_hours_minutes": "{hours} сәғ {minutes} минут",
 
     "unsupported_platform": "❌ Yandex Booksтың дөрөҫ һылтанмаһын ебәрегеҙ.",

@@ -2,11 +2,8 @@
 
 import asyncio
 import json
-import re
 from collections.abc import AsyncIterator, Callable
-from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import aiohttp
 from loguru import logger
@@ -173,7 +170,6 @@ class YabooksApiClient:
         expires_in = completed.get("url_expires_in")
         if not isinstance(expires_in, int):
             expires_in = None
-        file_path = None
         if not download_url:
             object_id = str(completed.get("object_id") or "").strip()
             if not object_id:
@@ -185,15 +181,12 @@ class YabooksApiClient:
             download_url = str(link.get("download_url") or "").strip() or None
             if not download_url:
                 raise YabooksApiError("Library API returned no download URL.")
-            file_path = await self.download_local_file(download_url, title, task_id)
-            download_url = None
 
         def optional_text(key: str) -> str | None:
             value = metadata.get(key)
             return str(value) if value is not None and value != "" else None
 
         return DownloadResult(
-            file_path=file_path,
             progress_code=progress_code,
             title=title,
             author=optional_text("author"),
@@ -212,34 +205,6 @@ class YabooksApiClient:
             download_url=download_url,
             download_url_expires_in=expires_in,
         )
-
-    async def download_local_file(self, url: str, title: str, task_id: str) -> Path:
-        parsed = urlparse(url)
-        if parsed.scheme not in {"http", "https"}:
-            raise YabooksApiError("API returned an invalid local download URL.")
-
-        filename = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", "_", title).strip(" .")
-        filename = (filename or f"yabook-{task_id}")[:180] + ".m4b"
-        books_dir = Path(settings.yabook_dir) / settings.yabook_books_dir_name
-        books_dir.mkdir(parents=True, exist_ok=True)
-        target = books_dir / filename
-        temporary = target.with_suffix(target.suffix + ".part")
-        try:
-            async with self.session.get(url) as response:
-                if response.status >= 400:
-                    body = await response.text()
-                    raise YabooksApiError(
-                        f"Local file endpoint returned HTTP {response.status}: {body[:300]}",
-                        error_code="file_transfer_failed",
-                    )
-                with temporary.open("wb") as output:
-                    async for chunk in response.content.iter_chunked(1024 * 256):
-                        await asyncio.to_thread(output.write, chunk)
-            temporary.replace(target)
-            return target
-        except Exception:
-            temporary.unlink(missing_ok=True)
-            raise
 
     @staticmethod
     async def _json_response(response: aiohttp.ClientResponse) -> dict[str, Any]:

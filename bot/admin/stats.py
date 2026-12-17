@@ -118,9 +118,7 @@ def build_system_info_text() -> str:
 
     memory = psutil.virtual_memory()
     bot_memory = psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024
-    disk_path = str(Path(settings.yabook_dir))
-    if not Path(disk_path).exists():
-        disk_path = "/"
+    disk_path = "/"
     disk = shutil.disk_usage(disk_path)
     disk_percent = round(disk.used / disk.total * 100, 1) if disk.total else 0.0
 
