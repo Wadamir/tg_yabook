@@ -19,6 +19,19 @@ In particular:
 
 The bot integrates with the separate [Wadamir/YaBooks_downloader](https://github.com/Wadamir/YaBooks_downloader) service. The downloader runs and is managed independently from the bot.
 
+## Download Progress
+
+The bot subscribes to downloader events over SSE and updates the Telegram progress message throughout the job:
+
+- audiobook metadata and download stage;
+- downloaded chapter count, byte count, transfer speed, and estimated remaining time;
+- chapter-duration checks performed by `ffprobe`;
+- `FFmpeg` merge progress and heartbeat updates;
+- completed merge size;
+- upload of the completed audiobook to configured storage.
+
+The downloader heartbeat events keep long-running merge and probe operations visible instead of leaving the Telegram message unchanged. Configure `YABOOK_MAX_CONCURRENT_FFPROBES` in the downloader to control the number of simultaneous `ffprobe` checks.
+
 ## Project Structure
 
 ```text

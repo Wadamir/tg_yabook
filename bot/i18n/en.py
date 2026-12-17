@@ -32,7 +32,12 @@ TEXTS = {
     "chapter_failed": "❌ Failed to download {chapter}",
     "downloading_chapters": "⬇️ Downloading audiobook chapters...",
     "chapters_downloaded": "Downloaded chapters: {done}/{total}",
+    "chapter_speed": "⬇️ Download speed: {speed}",
     "merging_audiobook": "🧩 Merging chapters into M4B...",
+    "probe_durations_progress": "🔎 Checking chapter durations: {done}/{total}, elapsed {elapsed}",
+    "merge_progress": "🧩 Merging: {percent}%, size {size}, elapsed {elapsed}",
+    "merge_completed": "✅ Merging completed, size {size}",
+    "storage_uploading": "☁️ Uploading the completed audiobook...",
     "downloading_file": "⬇️ Downloading audio: {size}",
 
     "info_ready": "✅ Audiobook information ready. Duration: {duration}\n⬇️ Proceeding to download...",

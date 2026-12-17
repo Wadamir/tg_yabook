@@ -32,7 +32,12 @@ TEXTS = {
     "chapter_failed": "❌ «{chapter}» бүлеген күсереп булманы",
     "downloading_chapters": "⬇️ Аудиокитаптың бүлектәрен күсереп алам...",
     "chapters_downloaded": "Күсереп алынған бүлектәр: {done}/{total}",
+    "chapter_speed": "⬇️ Күсереп алыу тиҙлеге: {speed}",
     "merging_audiobook": "🧩 Бүлектәрҙе M4B форматында берләштерәм...",
+    "probe_durations_progress": "🔎 Бүлектәрҙең оҙонлоғон тикшерәм: {done}/{total}, үткән {elapsed}",
+    "merge_progress": "🧩 Берләштереү: {percent}%, күләм {size}, үткән {elapsed}",
+    "merge_completed": "✅ Берләштереү тамамланды, күләм {size}",
+    "storage_uploading": "☁️ Тәҙрә аудиокитапты һаҡлау үҙәгеһенә йөкләйем...",
     "downloading_file": "⬇️ Аудионы күсереп алам: {size}",
 
     "info_ready": "✅ Китап тураһында мәғлүмәт әҙер. Озонлоҡ: {duration}\n⬇️ Күсереп алыу башлана...",

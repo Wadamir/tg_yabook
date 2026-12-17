@@ -32,7 +32,12 @@ TEXTS = {
     "chapter_failed": "❌ Не удалось скачать главу «{chapter}»",
     "downloading_chapters": "⬇️ Скачиваю главы аудиокниги...",
     "chapters_downloaded": "Скачано глав: {done}/{total}",
+    "chapter_speed": "⬇️ Скорость загрузки: {speed}",
     "merging_audiobook": "🧩 Объединяю главы в M4B...",
+    "probe_durations_progress": "🔎 Проверяю длительность глав: {done}/{total}, прошло {elapsed}",
+    "merge_progress": "🧩 Объединение: {percent}%, размер {size}, прошло {elapsed}",
+    "merge_completed": "✅ Объединение завершено, размер {size}",
+    "storage_uploading": "☁️ Загружаю готовую аудиокнигу в хранилище...",
     "downloading_file": "⬇️ Скачиваю аудио: {size}",
 
     "info_ready": "✅ Информация о книге готова. Длительность: {duration}\n⬇️ Начинаю загрузку...",

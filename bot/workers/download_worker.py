@@ -12,6 +12,27 @@ from bot.services.download_result import DownloadResult
 from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
 
 
+def _format_bytes(value: object) -> str:
+    if not isinstance(value, (int, float)) or value < 0:
+        return "?"
+    if value >= 1024 * 1024:
+        return f"{value / 1024 / 1024:.1f} MB"
+    if value >= 1024:
+        return f"{value / 1024:.1f} KB"
+    return f"{int(value)} B"
+
+
+def _format_elapsed(value: object) -> str:
+    if not isinstance(value, (int, float)) or value < 0:
+        return "?"
+    seconds = int(round(value))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
+
+
 async def _download_worker_loop(
     bot: Bot,
     database: Database,
@@ -244,6 +265,77 @@ async def _download_worker_loop(
                 progress_extra = ""
                 asyncio.run_coroutine_threadsafe(
                     edit_progress(tr_user(user_id, "merging_audiobook")),
+                    loop,
+                )
+            elif event_name == "merge_progress":
+                progress_status = "merging_audiobook"
+                phase = str(event.get("phase") or "")
+                if phase == "probe_durations":
+                    done = event.get("completed")
+                    total = event.get("total")
+                    elapsed = event.get("elapsed_seconds")
+                    progress_extra = "\n" + tr_user(
+                        user_id,
+                        "probe_durations_progress",
+                        done=done if isinstance(done, int) else 0,
+                        total=total if isinstance(total, int) else 0,
+                        elapsed=_format_elapsed(elapsed),
+                    )
+                else:
+                    percent = event.get("percent")
+                    size_bytes = event.get("output_size_bytes")
+                    elapsed = event.get("elapsed_seconds")
+                    progress_extra = "\n" + tr_user(
+                        user_id,
+                        "merge_progress",
+                        percent=(
+                            f"{float(percent):.1f}"
+                            if isinstance(percent, (int, float))
+                            else "?"
+                        ),
+                        size=_format_bytes(size_bytes),
+                        elapsed=_format_elapsed(elapsed),
+                    )
+                asyncio.run_coroutine_threadsafe(
+                    edit_progress(
+                        tr_user(user_id, "merging_audiobook") + progress_extra
+                    ),
+                    loop,
+                )
+            elif event_name == "merge_completed":
+                size_bytes = event.get("size_bytes")
+                progress_extra = "\n" + tr_user(
+                    user_id,
+                    "merge_completed",
+                    size=_format_bytes(size_bytes),
+                )
+                asyncio.run_coroutine_threadsafe(
+                    edit_progress(
+                        tr_user(user_id, "merging_audiobook") + progress_extra
+                    ),
+                    loop,
+                )
+            elif event_name == "chapter_speed":
+                speed = event.get("average_bytes_per_second")
+                if not isinstance(speed, (int, float)):
+                    speed = event.get("bytes_per_second")
+                if isinstance(speed, (int, float)):
+                    progress_extra = "\n" + tr_user(
+                        user_id,
+                        "chapter_speed",
+                        speed=_format_bytes(speed) + "/s",
+                    )
+                    asyncio.run_coroutine_threadsafe(
+                        edit_progress(
+                            tr_user(user_id, progress_status) + progress_extra
+                        ),
+                        loop,
+                    )
+            elif event_name == "storage_uploading":
+                progress_status = "storage_uploading"
+                progress_extra = ""
+                asyncio.run_coroutine_threadsafe(
+                    edit_progress(tr_user(user_id, "storage_uploading")),
                     loop,
                 )
             elif event_name == "chapter_retry":
