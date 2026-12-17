@@ -68,10 +68,10 @@ async def main() -> None:
     try:
         await verify_startup_dependencies()
     except StartupCheckError as exc:
-        logger.critical("Yabook startup check failed: {}", exc)
-        await bot.session.close()
-        database.close()
-        raise SystemExit(str(exc)) from exc
+        logger.warning(
+            "Yabook startup check failed; continuing in polling mode and worker reconnects will retry: {}",
+            exc,
+        )
 
     try:
         telegram_started = time.perf_counter()
