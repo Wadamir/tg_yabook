@@ -129,7 +129,14 @@ TEXTS = {
         "✅ Аудиокнига готова:\n{url}\n\n"
         "🔗 Ссылка ведёт в библиотеку сервиса загрузки."
     ),
+    "duration_hours": "{hours} ч",
+    "duration_minutes": "{minutes} мин",
     "duration_hours_minutes": "{hours} ч {minutes} мин",
+    "queue_processing": "Задание в стадии скачивания",
+    "queue_less_than_minutes": "менее чем через {minutes} мин.",
+    "queue_count_line": "\n• Заданий в очереди: <b>{count}</b>",
+    "queue_eta_line": "\n• Ближайшее задание начнется через: <b>{eta}</b>",
+    "queue_processing_line": "\n• Ближайшее задание: <b>{status}</b>",
 
     "unsupported_platform": "❌ Отправьте корректную ссылку Yandex Books.",
     "unsupported_media": "❌ Голосовые сообщения и файлы не поддерживаются. Отправьте ссылку Yandex Books.",
@@ -182,12 +189,12 @@ TEXTS = {
     ),
 
     "plan_info": (
-        "📦 <b>Ваш тариф</b>\n\n"
+        "📦 📥 <b>Ваши загрузки</b>\n\n"
         "• Тариф: <b>{plan_name}</b>\n"
         "• Дневной лимит: <b>{limit}</b>\n"
         "• Использовано сегодня: <b>{used} / {limit}</b>{reset_line}"
     ),
-    "plan_reset_line": "\n• Сброс через: <b>{reset_in}</b>",
+    "plan_reset_line": "\n• Сброс лимита через: <b>{reset_in}</b>",
     "plan_info_name": "Стандарт",
 
     "plan_limit_reached": "\n\n🚫 <b>Дневной лимит исчерпан</b>",
@@ -212,7 +219,7 @@ TEXTS = {
     "help_text": (
         "❓ <b>Помощь и ответы на вопросы</b>\n\n"
         "• Чтобы скачать книгу, аудиокнигу или комикс, отправьте ссылку Yandex Books.\n"
-        "• Посмотреть тариф и использование можно кнопкой «💳 Тариф».\n"
+        "• Посмотреть загрузки и лимит использования можно кнопкой «📥 Мои загрузки».\n"
         "• Сменить язык можно кнопкой «🌐 Язык».\n\n"
         "Если остались вопросы, задайте их!"
     ),
@@ -234,7 +241,7 @@ TEXTS = {
 
     "menu_hint": "Используйте меню ниже 👇",
     "btn_language": "🌐 Язык",
-    "btn_plan": "💳 Тариф",
+    "btn_plan": "📥 Мои загрузки",
     "btn_help": "❓ Помощь",
     "btn_donate": "⭐ Поддержать",
 }

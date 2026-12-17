@@ -8,6 +8,18 @@ def format_duration(
 ) -> str:
     hours, remainder = divmod(max(0, int(seconds)), 3600)
     minutes = remainder // 60
+    if hours == 0:
+        return tr_text(
+            language,
+            "duration_minutes",
+            minutes=minutes,
+        )
+    if minutes == 0:
+        return tr_text(
+            language,
+            "duration_hours",
+            hours=hours,
+        )
     return tr_text(
         language,
         "duration_hours_minutes",

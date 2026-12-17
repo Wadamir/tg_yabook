@@ -129,7 +129,14 @@ TEXTS = {
         "✅ Your audiobook is ready:\n{url}\n\n"
         "🔗 The link is served by the downloader library."
     ),
+    "duration_hours": "{hours} h",
+    "duration_minutes": "{minutes} min",
     "duration_hours_minutes": "{hours} h {minutes} min",
+    "queue_processing": "Download in progress",
+    "queue_less_than_minutes": "less than {minutes} min.",
+    "queue_count_line": "\n• Jobs in queue: <b>{count}</b>",
+    "queue_eta_line": "\n• The next job will start in: <b>{eta}</b>",
+    "queue_processing_line": "\n• Next job: <b>{status}</b>",
 
     "unsupported_platform": "❌ Please send a valid Yandex Books link.",
     "unsupported_media": "❌ Voice messages and file attachments are not supported. Send a Yandex Books link.",
@@ -182,12 +189,12 @@ TEXTS = {
     ),
 
     "plan_info": (
-        "📦 <b>Your plan</b>\n\n"
+        "📦 📥 <b>Your downloads</b>\n\n"
         "• Plan: <b>{plan_name}</b>\n"
         "• Daily limit: <b>{limit}</b>\n"
         "• Used today: <b>{used} / {limit}</b>{reset_line}"
     ),
-    "plan_reset_line": "\n• Reset in: <b>{reset_in}</b>",
+    "plan_reset_line": "\n• Limit resets in: <b>{reset_in}</b>",
     "plan_info_name": "Standard",
 
     "plan_limit_reached": "\n\n🚫 <b>Daily limit reached</b>",
@@ -212,7 +219,7 @@ TEXTS = {
     "help_text": (
         "❓ <b>Help & FAQ</b>\n\n"
         "• To download a book, audiobook, or comic, send me a Yandex Books link.\n"
-        "• You can check your plan and usage with the '💳 Plan' button.\n"
+        "• You can check your downloads and usage with the '📥 My Downloads' button.\n"
         "• To change the language, use the '🌐 Language' button.\n\n"
         "If you have other questions, feel free to ask!"
     ),
@@ -234,7 +241,7 @@ TEXTS = {
 
     "menu_hint": "You can use the menu below 👇",
     "btn_language": "🌐 Language",
-    "btn_plan": "💳 Plan",
+    "btn_plan": "📥 My Downloads",
     "btn_help": "❓ Help",
     "btn_donate": "⭐ Donate",
 }

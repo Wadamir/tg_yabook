@@ -242,6 +242,39 @@ async def handle_text(message: Message) -> None:
             used=used,
             reset_line=reset_line,
         )
+        queue = database.get_user_queue(user_id)
+        queued_jobs = [job for job in queue if job["status"] == "queued"]
+        processing_jobs = [job for job in queue if job["status"] == "processing"]
+        text_answer += tr_user(
+            user_id,
+            "queue_count_line",
+            count=len(queued_jobs),
+        )
+        if processing_jobs:
+            text_answer += tr_user(
+                user_id,
+                "queue_processing_line",
+                status=tr_user(user_id, "queue_processing"),
+            )
+        elif queued_jobs:
+            eta_seconds = max(
+                0,
+                int(float(queued_jobs[0]["available_at"]) - time.time()),
+            )
+            if eta_seconds <= 600:
+                minutes = max(1, (eta_seconds + 59) // 60)
+                eta_text = tr_user(
+                    user_id,
+                    "queue_less_than_minutes",
+                    minutes=minutes,
+                )
+            else:
+                eta_text = format_duration(language, eta_seconds, tr_user)
+            text_answer += tr_user(
+                user_id,
+                "queue_eta_line",
+                eta=eta_text,
+            )
         if used >= limit:
             text_answer += tr_user(user_id, "plan_limit_reached")
         await message.answer(
