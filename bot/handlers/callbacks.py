@@ -19,7 +19,11 @@ from bot.keyboards.main import main_keyboard
 from bot.utils.access import is_admin_user, is_allowed_user
 from bot.utils.files import delete_m4b_file, list_m4b_files
 from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
-from bot.utils.library import build_library_card, build_library_page
+from bot.utils.library import (
+    build_library_card,
+    build_library_download_text,
+    build_library_page,
+)
 
 router = Router(name="callbacks")
 database: Database | None = None
@@ -206,11 +210,48 @@ async def library_link(callback: CallbackQuery) -> None:
             show_alert=True,
         )
         return
+
+    library_item: dict | None = None
+    try:
+        offset = 0
+        while True:
+            library_payload = await yabooks_client.get_library(limit=200, offset=offset)
+            items = library_payload.get("items")
+            if not isinstance(items, list) or not items:
+                break
+            library_item = next(
+                (
+                    item
+                    for item in items
+                    if isinstance(item, dict)
+                    and str(item.get("object_id") or "").strip() == object_id
+                ),
+                None,
+            )
+            if library_item is not None:
+                break
+            total = library_payload.get("total")
+            offset += len(items)
+            if not isinstance(total, int) or offset >= total:
+                break
+    except YabooksApiError as exc:
+        logger.warning(
+            "[library] item metadata failed user_id={} object_id={} error={}",
+            callback.from_user.id,
+            object_id,
+            exc,
+        )
+
     await callback.answer(tr_user(callback.from_user.id, "library_link"))
     if callback.message is not None:
         accessible_message = cast(Message, callback.message)
         await accessible_message.answer(
-            f"{tr_user(callback.from_user.id, 'library_link')}: {download_url}",
+            build_library_download_text(
+                callback.from_user.id,
+                library_item,
+                download_url,
+            ),
+            parse_mode="HTML",
             disable_web_page_preview=True,
         )
 

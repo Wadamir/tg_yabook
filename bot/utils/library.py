@@ -219,6 +219,34 @@ def _library_format_duration(user_id: int, duration: tuple[int, int]) -> str:
     return " ".join(parts)
 
 
+def build_library_download_text(
+    user_id: int,
+    item: dict | None,
+    download_url: str,
+) -> str:
+    title = ""
+    author = ""
+    if item is not None:
+        title = str(item.get("title") or "").strip()
+        author = _library_author(item)
+
+    if author and title:
+        book_label = f" «{author} • {title}»"
+    elif title:
+        book_label = f" «{title}»"
+    elif author:
+        book_label = f" «{author}»"
+    else:
+        book_label = ""
+
+    return tr_user(
+        user_id,
+        "download_link_ready",
+        url=download_url,
+        book_label=book_label,
+    )
+
+
 def _library_year(item: dict) -> int | None:
     def find(value: object) -> int | None:
         if isinstance(value, bool):
