@@ -1,8 +1,10 @@
 import tempfile
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 from bot.db.db import Database
+from bot.i18n import helpers as i18n_helpers
 from bot.utils.library import (
     TELEGRAM_PHOTO_CAPTION_LIMIT,
     _truncate_library_description,
@@ -43,3 +45,21 @@ def test_library_description_truncation_escapes_complete_source():
     assert len(result) <= TELEGRAM_PHOTO_CAPTION_LIMIT
     assert "<b>Description</b>" in result
     assert "&amp;" in result
+
+
+def test_admin_registration_notification_uses_admin_language():
+    class FakeDatabase:
+        def get_user_language(self, user_id: int) -> str:
+            return "ru" if user_id == 100 else "en"
+
+    i18n_helpers.configure_i18n(cast(Database, FakeDatabase()))
+
+    admin_text = i18n_helpers.tr_user(
+        100,
+        "registration_request_admin",
+        name="Test",
+        username="@test",
+        target_user_id=200,
+    )
+
+    assert "Новая заявка" in admin_text

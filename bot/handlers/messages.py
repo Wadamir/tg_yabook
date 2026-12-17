@@ -144,31 +144,37 @@ async def handle_text(message: Message) -> None:
                 if message.from_user.username
                 else "—"
             )
-            admin_text = tr_user(
-                user_id,
-                "registration_request_admin",
-                name=name,
-                username=username,
-                target_user_id=user_id,
-            )
-            request_keyboard = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text=tr_user(user_id, "registration_approve"),
-                            callback_data=f"registration_approve:{user_id}",
-                        ),
-                        InlineKeyboardButton(
-                            text=tr_user(user_id, "registration_reject"),
-                            callback_data=f"registration_reject:{user_id}",
-                        ),
-                    ]
-                ]
-            )
             for admin_id in parse_user_ids(settings.bot_admin_id):
                 bot = message.bot
                 if bot is not None:
                     try:
+                        admin_text = tr_user(
+                            admin_id,
+                            "registration_request_admin",
+                            name=name,
+                            username=username,
+                            target_user_id=user_id,
+                        )
+                        request_keyboard = InlineKeyboardMarkup(
+                            inline_keyboard=[
+                                [
+                                    InlineKeyboardButton(
+                                        text=tr_user(
+                                            admin_id,
+                                            "registration_approve",
+                                        ),
+                                        callback_data=f"registration_approve:{user_id}",
+                                    ),
+                                    InlineKeyboardButton(
+                                        text=tr_user(
+                                            admin_id,
+                                            "registration_reject",
+                                        ),
+                                        callback_data=f"registration_reject:{user_id}",
+                                    ),
+                                ]
+                            ]
+                        )
                         await bot.send_message(
                             chat_id=admin_id,
                             text=admin_text,
