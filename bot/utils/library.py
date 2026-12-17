@@ -3,6 +3,7 @@ from html import escape
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.i18n.helpers import tr_user
+from bot.utils.formatting import truncate_text_by_words
 
 
 LIBRARY_PAGE_SIZE = 5
@@ -257,22 +258,10 @@ def _truncate_library_description(
     if len(escaped_description) <= available_length:
         truncated_description = escaped_description
     else:
-        ellipsis = "..."
-        truncated_description = ""
-        low = 0
-        high = len(description)
-        while low <= high:
-            cut = (low + high) // 2
-            candidate_text = description[:cut].rstrip()
-            last_space = candidate_text.rfind(" ")
-            if last_space > 0:
-                candidate_text = candidate_text[:last_space].rstrip()
-            candidate = f"{escape(candidate_text)}{ellipsis}"
-            if len(candidate) <= available_length:
-                truncated_description = candidate
-                low = cut + 1
-            else:
-                high = cut - 1
+        truncated_description = truncate_text_by_words(
+            escaped_description,
+            available_length,
+        )
 
     if not truncated_description:
         return base_caption

@@ -1,6 +1,32 @@
 from collections.abc import Callable
 
 
+def truncate_text_by_words(
+    text: str,
+    max_length: int,
+    ellipsis: str = "...",
+) -> str:
+    text = text.strip()
+    if max_length <= 0:
+        return ""
+    if len(text) <= max_length:
+        return text
+
+    ellipsis_length = len(ellipsis)
+    available_length = max_length - ellipsis_length
+    if available_length <= 0:
+        return ellipsis[:max_length]
+
+    candidate = text[:available_length].rstrip()
+    last_space = candidate.rfind(" ")
+    if last_space > 0:
+        candidate = candidate[:last_space].rstrip()
+
+    if not candidate:
+        candidate = text[:available_length].rstrip()
+    return f"{candidate}{ellipsis}"
+
+
 def format_duration(
     language: str,
     seconds: int,
