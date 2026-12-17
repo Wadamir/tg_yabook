@@ -301,7 +301,7 @@ def build_library_card(
     user_id: int,
     item: dict,
     offset: int,
-) -> tuple[str, str, str, InlineKeyboardMarkup]:
+) -> tuple[str, str, InlineKeyboardMarkup]:
     name = str(item.get("title") or "").strip()
     cover_url = _library_cover(item)
     author = _library_author(item)
@@ -344,15 +344,20 @@ def build_library_card(
         caption_lines.append(f"👤 {escape(author)}")
     caption_lines.append(details)
     caption = "\n".join(caption_lines)
-    description_text = ""
     if description:
         escaped_description = escape(description)
-        if len(escaped_description) > 3500:
-            escaped_description = f"{escaped_description[:3497].rstrip()}..."
-        description_text = (
+        description_block = (
             f"<b>{escape(tr_user(user_id, 'library_description'))}</b>\n"
-            f"<blockquote expandable>{escaped_description}</blockquote>"
+            "<blockquote expandable>"
+            "{description}"
+            "</blockquote>"
         )
+        suffix = f"\n\n{description_block.format(description=escaped_description)}"
+        max_description_length = 1024 - len(caption) - len(suffix) + len(escaped_description)
+        if max_description_length < len(escaped_description):
+            escaped_description = f"{escaped_description[:max(0, max_description_length - 3)].rstrip()}..."
+            suffix = f"\n\n{description_block.format(description=escaped_description)}"
+        caption = f"{caption}{suffix}"
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -369,7 +374,7 @@ def build_library_card(
             ],
         ]
     )
-    return _library_cover(item), caption, description_text, keyboard
+    return _library_cover(item), caption, keyboard
 
 
 def build_library_page(

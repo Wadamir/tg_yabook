@@ -140,7 +140,7 @@ async def library_card(callback: CallbackQuery) -> None:
         return
     await callback.answer()
 
-    cover_url, caption, description_text, keyboard = build_library_card(
+    cover_url, caption, keyboard = build_library_card(
         callback.from_user.id,
         item,
         offset,
@@ -156,12 +156,6 @@ async def library_card(callback: CallbackQuery) -> None:
                     parse_mode="HTML",
                     reply_markup=keyboard,
                 )
-                if description_text:
-                    await accessible_message.answer(
-                        description_text,
-                        parse_mode="HTML",
-                        disable_web_page_preview=True,
-                    )
             except TelegramAPIError as exc:
                 logger.warning(
                     "[library] card photo failed user_id={} object_id={} error={}",
@@ -169,17 +163,15 @@ async def library_card(callback: CallbackQuery) -> None:
                     object_id,
                     exc,
                 )
-                text = f"{caption}\n\n{description_text}" if description_text else caption
                 await accessible_message.answer(
-                    text,
+                    caption,
                     parse_mode="HTML",
                     reply_markup=keyboard,
                     disable_web_page_preview=True,
                 )
         else:
-            text = f"{caption}\n\n{description_text}" if description_text else caption
             await accessible_message.edit_text(
-                text,
+                caption,
                 parse_mode="HTML",
                 reply_markup=keyboard,
                 disable_web_page_preview=True,
