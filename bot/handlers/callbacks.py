@@ -5,6 +5,7 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
+from aiogram.exceptions import TelegramAPIError
 from typing import cast
 import time
 from loguru import logger
@@ -139,7 +140,7 @@ async def library_card(callback: CallbackQuery) -> None:
         )
         return
 
-    cover_url, caption, keyboard = build_library_card(
+    cover_url, caption, description_text, keyboard = build_library_card(
         callback.from_user.id,
         item,
         offset,
@@ -148,15 +149,37 @@ async def library_card(callback: CallbackQuery) -> None:
         accessible_message = cast(Message, callback.message)
         if cover_url:
             await accessible_message.delete()
-            await accessible_message.answer_photo(
-                cover_url,
-                caption=caption,
-                parse_mode="HTML",
-                reply_markup=keyboard,
-            )
+            try:
+                await accessible_message.answer_photo(
+                    cover_url,
+                    caption=caption,
+                    parse_mode="HTML",
+                    reply_markup=keyboard,
+                )
+                if description_text:
+                    await accessible_message.answer(
+                        description_text,
+                        parse_mode="HTML",
+                        disable_web_page_preview=True,
+                    )
+            except TelegramAPIError as exc:
+                logger.warning(
+                    "[library] card photo failed user_id={} object_id={} error={}",
+                    callback.from_user.id,
+                    object_id,
+                    exc,
+                )
+                text = f"{caption}\n\n{description_text}" if description_text else caption
+                await accessible_message.answer(
+                    text,
+                    parse_mode="HTML",
+                    reply_markup=keyboard,
+                    disable_web_page_preview=True,
+                )
         else:
+            text = f"{caption}\n\n{description_text}" if description_text else caption
             await accessible_message.edit_text(
-                caption,
+                text,
                 parse_mode="HTML",
                 reply_markup=keyboard,
                 disable_web_page_preview=True,
