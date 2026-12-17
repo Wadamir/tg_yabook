@@ -136,6 +136,8 @@ TEXTS = {
     "no_audio_available": "❌ No audiobook is available for this Yandex Books link.",
     "not_audiobook_link": "❌ This link is not for an audiobook. Please send a valid audiobook link.",
     "virtual_narrator": "❌ Virtual narrator cannot be downloaded.",
+    "normal_download_available": "❌ The virtual narrator cannot be downloaded. A regular book version is available.",
+    "normal_download_button": "Download the regular book",
     "youtube_post_not_video": "❌ This is a YouTube post link, not a video. Please check the link.",
     "already_inflight": "⏳ This audiobook is already being processed. I won't start a duplicate.",
 
@@ -209,7 +211,7 @@ TEXTS = {
 
     "help_text": (
         "❓ <b>Help & FAQ</b>\n\n"
-        "• To download an audiobook, send me a Yandex Books link.\n"
+        "• To download a book, audiobook, or comic, send me a Yandex Books link.\n"
         "• You can check your plan and usage with the '💳 Plan' button.\n"
         "• To change the language, use the '🌐 Language' button.\n\n"
         "If you have other questions, feel free to ask!"

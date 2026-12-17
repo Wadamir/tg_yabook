@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 from aiogram import F, Router
 from aiogram.types import Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from loguru import logger
 
 from bot.config.settings import settings
@@ -21,7 +22,9 @@ from bot.utils.yandex_url import (
     canonicalize_yandex_url,
     extract_url_parameters,
     check_audio_url,
+    check_download_url,
     build_download_url_candidate,
+    build_books_url_candidate,
     extract_yandex_slug,
 )
 from bot.utils.formatting import format_duration
@@ -73,6 +76,7 @@ def extract_yandex_books_url(text: str) -> str | None:
             path.startswith("/audiobooks/")
             or path.startswith("/audio/")
             or path.startswith("/books/")
+            or path.startswith("/comicbooks/")
         ):
             return url
     return None
@@ -326,39 +330,61 @@ async def handle_text(message: Message) -> None:
             audio_final,
         )
         if not audio_available:
-            logger.warning(
-                "[audio-check] unavailable /audio virtual narrator user_id={} url={}",
+            audio_available = False
+
+        books_url = build_books_url_candidate(canonical_url)
+        books_available = False
+        if books_url is not None:
+            books_available, books_status, books_final = await check_download_url(books_url)
+            logger.info(
+                "[books-check] /books result user_id={} url={} status={} final_url={}",
                 user_id,
-                canonical_url,
+                books_url,
+                books_status,
+                books_final,
             )
-            database.create_unavailable_job(
-                user_id=user_id,
-                url=original_url,
-                parameter_url=url,
-                slug=extract_yandex_slug(original_url),
-            )
-            unavailable_text = tr_user(user_id, "no_audio_available")
-            try:
-                await initial_progress.edit_text(unavailable_text)
-            except Exception:
-                await message.answer(unavailable_text)
+
+        if not audio_available:
+            if books_available and books_url is not None:
+                slug = extract_yandex_slug(books_url)
+                text = tr_user(user_id, "normal_download_available")
+                keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(
+                        text=tr_user(user_id, "normal_download_button"),
+                        callback_data=f"download_normal:{slug}",
+                    )
+                ]])
+                try:
+                    await initial_progress.edit_text(text, reply_markup=keyboard)
+                except Exception:
+                    await message.answer(text, reply_markup=keyboard)
+            else:
+                unavailable_text = tr_user(user_id, "no_audio_available")
+                try:
+                    await initial_progress.edit_text(unavailable_text)
+                except Exception:
+                    await message.answer(unavailable_text)
             return
 
-        audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
-        logger.info(
-            "[audio-check] /audiobooks result user_id={} url={} status={} final_url={}",
+        logger.warning(
+            "[audio-check] virtual narrator user_id={} url={}",
             user_id,
-            candidate_url,
-            audiobooks_status,
-            audiobooks_final,
+            canonical_url,
         )
-        if not audiobooks_available:
-            logger.info(
-                "[audio-check] virtual narrator user_id={} audio_url={} audiobooks_url={}",
-                user_id,
-                canonical_url,
-                candidate_url,
-            )
+        if books_available and books_url is not None:
+            slug = extract_yandex_slug(books_url)
+            text = tr_user(user_id, "normal_download_available")
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(
+                    text=tr_user(user_id, "normal_download_button"),
+                    callback_data=f"download_normal:{slug}",
+                )
+            ]])
+            try:
+                await initial_progress.edit_text(text, reply_markup=keyboard)
+            except Exception:
+                await message.answer(text, reply_markup=keyboard)
+        else:
             database.create_unavailable_job(
                 user_id=user_id,
                 url=original_url,
@@ -370,25 +396,9 @@ async def handle_text(message: Message) -> None:
                 await initial_progress.edit_text(virtual_text)
             except Exception:
                 await message.answer(virtual_text)
-            return
-        available_url = candidate_url
-    else:
-        logger.info(
-            "[audio-check] /books link rejected user_id={} url={} reason=not_audiobook",
-            user_id,
-            original_url,
-        )
-        database.create_not_audiobook_job(
-            user_id=user_id,
-            url=original_url,
-            slug=extract_yandex_slug(original_url),
-        )
-        not_audiobook_text = tr_user(user_id, "not_audiobook_link")
-        try:
-            await initial_progress.edit_text(not_audiobook_text)
-        except Exception:
-            await message.answer(not_audiobook_text)
         return
+    elif source_kind in {"books", "comicbooks"}:
+        available_url = canonical_url
 
     if available_url is None:
         logger.warning(

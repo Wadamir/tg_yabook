@@ -8,8 +8,10 @@ from aiogram.types import (
     PreCheckoutQuery,
 )
 from typing import cast
+import time
 from loguru import logger
 
+from bot.config.settings import settings
 from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.i18n.service import is_supported_lang
@@ -123,6 +125,79 @@ async def library_link(callback: CallbackQuery) -> None:
             f"{tr_user(callback.from_user.id, 'library_link')}: {download_url}",
             disable_web_page_preview=True,
         )
+
+
+@router.callback_query(F.data.startswith("download_normal:"))
+async def download_normal(callback: CallbackQuery) -> None:
+    user_id = callback.from_user.id
+    if not is_allowed_user(user_id):
+        await callback.answer(tr_user(user_id, "access_denied"))
+        return
+    if database is None:
+        await callback.answer(tr_user(user_id, "internal_error"), show_alert=True)
+        return
+
+    slug = (callback.data or "").split(":", 1)[1].strip("/")
+    if not slug:
+        await callback.answer()
+        return
+
+    normal_url = f"https://books.yandex.ru/books/{slug}"
+    inflight = database.find_inflight_job_by_slug(slug)
+    if inflight is not None:
+        if int(inflight["user_id"]) == user_id:
+            await callback.answer(tr_user(user_id, "already_inflight"), show_alert=True)
+        else:
+            await callback.answer(tr_user(user_id, "already_inflight"))
+        return
+
+    recent_jobs = database.count_recent_jobs(user_id, 86400)
+    if recent_jobs >= settings.daily_download_limit:
+        await callback.answer(tr_user(user_id, "queue_full"), show_alert=True)
+        return
+
+    now = time.time()
+    last_download_started_at = database.get_last_download_started_at(user_id)
+    available_at = now
+    if last_download_started_at is not None:
+        interval = max(
+            3600,
+            int(settings.download_interval_min_seconds),
+        )
+        available_at = max(now, last_download_started_at + interval)
+
+    job_id = database.create_job_if_allowed(
+        user_id,
+        normal_url,
+        available_at,
+        parameter_url=normal_url,
+        slug=slug,
+        daily_limit=settings.daily_download_limit,
+    )
+    if job_id is None:
+        await callback.answer(tr_user(user_id, "queue_full"), show_alert=True)
+        return
+
+    position, eta_seconds = database.get_queue_eta(job_id)
+    hours, remainder = divmod(eta_seconds, 3600)
+    minutes = remainder // 60
+    queue_text = tr_user(
+        user_id,
+        "queue_position_eta",
+        position=position,
+        hours=hours,
+        minutes=minutes,
+        delay_apology=(
+            tr_user(user_id, "queue_delay_apology")
+            if eta_seconds > 3600
+            else ""
+        ),
+    )
+    await callback.answer()
+    if callback.message is not None:
+        accessible_message = cast(Message, callback.message)
+        queue_message = await accessible_message.answer(queue_text, parse_mode="HTML")
+        database.set_progress_message_id(job_id, queue_message.message_id)
 
 
 @router.callback_query(F.data.startswith("lang_"))
