@@ -5,7 +5,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from bot.i18n.helpers import tr_user
 from bot.utils.formatting import truncate_text_by_words
 
-
 LIBRARY_PAGE_SIZE = 5
 
 
@@ -254,19 +253,18 @@ def _truncate_library_description(
     if available_length <= 0:
         return base_caption
 
-    escaped_description = escape(description)
-    if len(escaped_description) <= available_length:
-        truncated_description = escaped_description
-    else:
-        truncated_description = truncate_text_by_words(
-            escaped_description,
-            available_length,
-        )
+    source_length = available_length
+    truncated_description = truncate_text_by_words(description, source_length)
+    escaped_description = escape(truncated_description)
+    while len(escaped_description) > available_length and source_length > 0:
+        source_length -= 1
+        truncated_description = truncate_text_by_words(description, source_length)
+        escaped_description = escape(truncated_description)
 
-    if not truncated_description:
+    if not escaped_description:
         return base_caption
 
-    result = f"{base_caption}{prefix}{truncated_description}{suffix}"
+    result = f"{base_caption}{prefix}{escaped_description}{suffix}"
     if len(result) > TELEGRAM_PHOTO_CAPTION_LIMIT:
         return base_caption
     return result
@@ -343,7 +341,6 @@ def build_library_card(
     offset: int,
 ) -> tuple[str, str, InlineKeyboardMarkup]:
     name = str(item.get("title") or "").strip()
-    cover_url = _library_cover(item)
     author = _library_author(item)
     content_type_value = item.get("content_type")
     content_type = _library_type(user_id, content_type_value)

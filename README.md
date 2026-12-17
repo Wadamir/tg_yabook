@@ -68,8 +68,6 @@ The downloader heartbeat events keep long-running merge and probe operations vis
 - A Linux server with Docker Engine
 - The downloader HTTP API running in Docker
 - A shared Docker network named `yabooks-net`, joined by the downloader and bot
-- An optional `/opt/yabook` directory for the bot's legacy local-file admin tools
-
 ## Configuration
 
 Create `.env` in the project root:
@@ -87,13 +85,11 @@ DOWNLOAD_INTERVAL_MAX_SECONDS=7200
 
 The fields are loaded in `bot/config/settings.py`. Other settings below can be omitted and use their listed defaults. Set either `ALLOWED_USER_IDS` or `BOT_ADMIN_ID` so at least one person can use the bot. The downloader returns the public book link. Configure its `PUBLIC_SERVER` to an address Telegram users can reach; the bot does not need a public file-server URL or its own signing secret.
 
-Compose mounts `./storage` into the bot container for its SQLite database. It also mounts `/opt/yabook` for the optional local-file admin tools. If you override `DB_PATH` outside `/app/storage`, update the Compose volume so database state persists across container recreation.
+Compose mounts `./storage` into the bot container for its SQLite database. If you override `DB_PATH` outside `/app/storage`, update the Compose volume so database state persists across container recreation.
 
 | Variable | Required | Purpose |
 |---|---:|---|
 | `BOT_TOKEN` | Yes | Telegram bot token |
-| `YABOOK_DIR` | No; defaults to `/opt/yabook` | Directory used by optional legacy local-file admin tools |
-| `YABOOK_BOOKS_DIR_NAME` | No; defaults to `MyBooks` | Subdirectory used by optional legacy local-file admin tools |
 | `YABOOK_API_URL` | No; defaults to `http://yabooks:8000` | Downloader API URL on the shared Docker network |
 | `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
 | `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Lower bound for the random chance of adding a stored URL parameter to a new request |

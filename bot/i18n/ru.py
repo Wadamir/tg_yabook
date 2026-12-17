@@ -292,6 +292,19 @@ TEXTS = {
     "btn_plan": "📥 Мои загрузки",
     "btn_help": "❓ Помощь",
     "btn_donate": "⭐ Поддержать",
+    "btn_registration_request": "📝 Подать заявку на регистрацию",
+    "registration_request_sent": "✅ Заявка отправлена. Ожидайте подтверждения администратора.",
+    "registration_request_pending": "⏳ Ваша заявка уже отправлена и ожидает решения администратора.",
+    "registration_request_admin": (
+        "📝 <b>Новая заявка на регистрацию</b>\n"
+        "Имя: {name}\n"
+        "Пользователь: {username}\n"
+        "Telegram ID: <code>{target_user_id}</code>"
+    ),
+    "registration_approve": "✅ Одобрить",
+    "registration_reject": "❌ Отклонить",
+    "registration_approved": "✅ Регистрация одобрена. Теперь вам доступен бот.",
+    "registration_rejected": "❌ В регистрации отказано. Вы можете отправить заявку повторно.",
 }
 
 START_MESSAGE = (

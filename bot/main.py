@@ -20,6 +20,7 @@ from bot.handlers.callbacks import configure_callbacks
 from bot.handlers.commands import configure_commands
 from bot.handlers.messages import configure_database
 from bot.i18n.helpers import configure_i18n
+from bot.utils.access import configure_access
 from bot.setup import setup_bot
 from bot.config.settings import settings
 from bot.workers.download_worker import download_worker
@@ -72,6 +73,7 @@ async def main() -> None:
     configure_i18n(database)
     configure_commands(database)
     configure_callbacks(database, yabooks_client)
+    configure_access(database)
 
     try:
         await verify_startup_dependencies()

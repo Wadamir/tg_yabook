@@ -6,7 +6,7 @@ from loguru import logger
 from bot.i18n.helpers import tr_user
 from bot.keyboards.main import language_keyboard, main_keyboard
 from bot.db.db import Database
-from bot.utils.access import is_allowed_user
+from bot.utils.access import is_admin_user, is_allowed_user
 
 router = Router(name="commands")
 database: Database | None = None
@@ -25,13 +25,13 @@ async def start(message: Message) -> None:
         return
 
     user_id = message.from_user.id
-    if not is_allowed_user(user_id):
-        await message.answer(tr_user(user_id, "access_denied"))
-        return
     logger.info(
         "[message] received user_id={} kind=start_command username={}",
         user_id,
         message.from_user.username or "",
+    )
+    initial_role = "admin" if is_admin_user(user_id) else (
+        "user" if is_allowed_user(user_id) else "newbie"
     )
     if database is not None:
         is_new = database.register_user(
@@ -39,6 +39,7 @@ async def start(message: Message) -> None:
             first_name=message.from_user.first_name,
             last_name=message.from_user.last_name,
             username=message.from_user.username,
+            role=initial_role,
         )
     else:
         is_new = True

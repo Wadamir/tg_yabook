@@ -7,12 +7,21 @@ from aiogram.types import (
 
 from bot.i18n.helpers import tr_user
 from bot.i18n.service import LANGS
-from bot.utils.access import is_admin_user
+from bot.utils.access import get_user_role, is_admin_user
 from bot.admin.keyboards import admin_reply_keyboard
 
 
 def is_admin(user_id: int) -> bool:
     return is_admin_user(user_id)
+
+
+def newbie_keyboard(user_id: int) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=tr_user(user_id, "btn_registration_request"))],
+        ],
+        resize_keyboard=True,
+    )
 
 
 def language_keyboard() -> InlineKeyboardMarkup:
@@ -30,6 +39,9 @@ def language_keyboard() -> InlineKeyboardMarkup:
 
 
 def main_keyboard(user_id: int, admin_mode: bool = False) -> ReplyKeyboardMarkup:
+    role = get_user_role(user_id)
+    if role in {"newbie", "pending"}:
+        return newbie_keyboard(user_id)
     keyboard = [
         [
             KeyboardButton(text=tr_user(user_id, "btn_language")),

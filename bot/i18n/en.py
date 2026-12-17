@@ -292,6 +292,19 @@ TEXTS = {
     "btn_plan": "📥 My Downloads",
     "btn_help": "❓ Help",
     "btn_donate": "⭐ Donate",
+    "btn_registration_request": "📝 Request registration",
+    "registration_request_sent": "✅ Your request has been sent. Please wait for administrator approval.",
+    "registration_request_pending": "⏳ Your request has already been sent and is awaiting administrator approval.",
+    "registration_request_admin": (
+        "📝 <b>New registration request</b>\n"
+        "Name: {name}\n"
+        "User: {username}\n"
+        "Telegram ID: <code>{target_user_id}</code>"
+    ),
+    "registration_approve": "✅ Approve",
+    "registration_reject": "❌ Reject",
+    "registration_approved": "✅ Registration approved. The bot is now available.",
+    "registration_rejected": "❌ Registration rejected. You can submit another request.",
 }
 
 # Backward-compatible names used by the current bot handlers.

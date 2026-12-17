@@ -1,8 +1,8 @@
-import sqlite3
-import time
-import threading
 import json
 import random
+import sqlite3
+import threading
+import time
 from pathlib import Path
 
 
@@ -46,6 +46,7 @@ class Database:
             CREATE TABLE IF NOT EXISTS users (
                 user_id INTEGER PRIMARY KEY,
                 language TEXT,
+                role TEXT NOT NULL DEFAULT 'newbie',
                 first_name TEXT,
                 last_name TEXT,
                 username TEXT,
@@ -118,6 +119,10 @@ class Database:
             row["name"]
             for row in self.connection.execute("PRAGMA table_info(users)").fetchall()
         }
+        if "role" not in user_columns:
+            self.connection.execute(
+                "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'newbie'"
+            )
         for column in ("first_name", "last_name", "username"):
             if column not in user_columns:
                 self.connection.execute(
@@ -393,11 +398,33 @@ class Database:
         now = time.time()
         minimum_seconds = max(3600, int(minimum_seconds))
         maximum_seconds = max(minimum_seconds, int(maximum_seconds))
-        last_started_at = self.get_last_download_started_at(user_id)
-        if last_started_at is None:
+
+        active_row = self.connection.execute(
+            """
+            SELECT MAX(value) AS latest_at
+            FROM (
+                SELECT started_at AS value
+                FROM download_jobs
+                WHERE user_id = ?
+                  AND status IN ('queued', 'processing')
+                  AND started_at IS NOT NULL
+                UNION ALL
+                SELECT available_at AS value
+                FROM download_jobs
+                WHERE user_id = ?
+                  AND status IN ('queued', 'processing')
+            )
+            """,
+            (user_id, user_id),
+        ).fetchone()
+        latest_at = active_row["latest_at"] if active_row else None
+        if latest_at is None:
+            latest_at = self.get_last_download_started_at(user_id)
+        if latest_at is None:
             return now
+
         interval = random.randint(minimum_seconds, maximum_seconds)
-        return max(now, last_started_at + interval)
+        return max(now, float(latest_at) + interval)
 
     def create_unavailable_job(
         self,
@@ -835,26 +862,33 @@ class Database:
         first_name: str | None = None,
         last_name: str | None = None,
         username: str | None = None,
+        role: str = "newbie",
     ) -> bool:
         now = time.time()
         existing = self.connection.execute(
-            "SELECT 1 FROM users WHERE user_id = ?",
+            "SELECT role FROM users WHERE user_id = ?",
             (user_id,),
         ).fetchone()
+        existing_role = str(existing["role"]) if existing and existing["role"] else "newbie"
+        next_role = role if role in {"admin", "user"} or existing is None else existing_role
         self.connection.execute(
             """
             INSERT INTO users (
-                user_id, language, first_name, last_name, username,
+                user_id, language, role, first_name, last_name, username,
                 registered_at, last_seen_at
             )
-            VALUES (?, NULL, ?, ?, ?, ?, ?)
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET
                 first_name = excluded.first_name,
                 last_name = excluded.last_name,
                 username = excluded.username,
-                last_seen_at = excluded.last_seen_at
+                last_seen_at = excluded.last_seen_at,
+                role = CASE
+                    WHEN excluded.role IN ('admin', 'user') THEN excluded.role
+                    ELSE users.role
+                END
             """,
-            (user_id, first_name, last_name, username, now, now),
+            (user_id, next_role, first_name, last_name, username, now, now),
         )
         self.connection.commit()
         return existing is None
@@ -865,6 +899,29 @@ class Database:
             (user_id,),
         ).fetchone()
         return str(row["language"]) if row and row["language"] else None
+
+    def get_user_role(self, user_id: int) -> str:
+        row = self.connection.execute(
+            "SELECT role FROM users WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if row and row["role"]:
+            return str(row["role"])
+        return "newbie"
+
+    def set_user_role(self, user_id: int, role: str) -> None:
+        if role not in {"newbie", "pending", "user", "admin"}:
+            role = "newbie"
+        now = time.time()
+        self.connection.execute(
+            """
+            UPDATE users
+            SET role = ?, last_seen_at = ?
+            WHERE user_id = ?
+            """,
+            (role, now, user_id),
+        )
+        self.connection.commit()
 
     def set_user_language(self, user_id: int, language: str) -> None:
         now = time.time()

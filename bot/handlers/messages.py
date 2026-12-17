@@ -28,7 +28,7 @@ from bot.utils.yandex_url import (
     extract_yandex_slug,
 )
 from bot.utils.formatting import format_duration
-from bot.utils.access import is_allowed_user
+from bot.utils.access import is_allowed_user, parse_user_ids
 from bot.admin.stats import (
     build_admin_stats_text,
     build_downloads_stats_text,
@@ -96,7 +96,9 @@ async def handle_text(message: Message) -> None:
         user_id,
         len(message.text or ""),
     )
-    if not is_allowed_user(user_id):
+    text = (message.text or "").strip()
+    registration_request_text = tr_user(user_id, "btn_registration_request")
+    if not is_allowed_user(user_id) and text != registration_request_text:
         await message.answer(tr_user(user_id, "access_denied"))
         return
 
@@ -114,6 +116,77 @@ async def handle_text(message: Message) -> None:
     reset_queue_text = tr_user(user_id, "btn_reset_queue")
     reset_limits_text = tr_user(user_id, "btn_reset_limits")
     text = (message.text or "").strip()
+
+    registration_request_text = tr_user(user_id, "btn_registration_request")
+    if text == registration_request_text:
+        if database is None:
+            await message.answer(tr_user(user_id, "internal_error"))
+            return
+        role = database.get_user_role(user_id)
+        if role == "pending":
+            await message.answer(
+                tr_user(user_id, "registration_request_pending"),
+                reply_markup=main_keyboard(user_id),
+            )
+            return
+        if role in {"newbie"}:
+            database.set_user_role(user_id, "pending")
+            name = " ".join(
+                part
+                for part in (
+                    message.from_user.first_name,
+                    message.from_user.last_name,
+                )
+                if part
+            ) or "—"
+            username = (
+                f"@{message.from_user.username}"
+                if message.from_user.username
+                else "—"
+            )
+            admin_text = tr_user(
+                user_id,
+                "registration_request_admin",
+                name=name,
+                username=username,
+                target_user_id=user_id,
+            )
+            request_keyboard = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text=tr_user(user_id, "registration_approve"),
+                            callback_data=f"registration_approve:{user_id}",
+                        ),
+                        InlineKeyboardButton(
+                            text=tr_user(user_id, "registration_reject"),
+                            callback_data=f"registration_reject:{user_id}",
+                        ),
+                    ]
+                ]
+            )
+            for admin_id in parse_user_ids(settings.bot_admin_id):
+                bot = message.bot
+                if bot is not None:
+                    try:
+                        await bot.send_message(
+                            chat_id=admin_id,
+                            text=admin_text,
+                            parse_mode="HTML",
+                            reply_markup=request_keyboard,
+                        )
+                    except Exception as exc:
+                        logger.warning(
+                            "[registration] failed to notify admin_id={} user_id={} error={}",
+                            admin_id,
+                            user_id,
+                            exc,
+                        )
+        await message.answer(
+            tr_user(user_id, "registration_request_sent"),
+            reply_markup=main_keyboard(user_id),
+        )
+        return
 
     if is_admin(user_id) and text == admin_mode_text:
         await message.answer(

@@ -285,6 +285,19 @@ TEXTS = {
     "btn_plan": "📥 Минең күсереп алыуҙар",
     "btn_help": "❓ Ярҙам",
     "btn_donate": "⭐ Ярҙам",
+    "btn_registration_request": "📝 Регистрацияға һоратыу ебәреү",
+    "registration_request_sent": "✅ Һоратыу ебәрелде. Администратор раҫлауын көтөгөҙ.",
+    "registration_request_pending": "⏳ Һоратыу һеҙҙе ебәрелгән һәм администратор карауын көтә.",
+    "registration_request_admin": (
+        "📝 <b>Яңы регистрация һоратыуы</b>\n"
+        "Исем: {name}\n"
+        "Ҡулланыусы: {username}\n"
+        "Telegram ID: <code>{target_user_id}</code>"
+    ),
+    "registration_approve": "✅ Раҫларға",
+    "registration_reject": "❌ Кире ҡағыу",
+    "registration_approved": "✅ Регистрация раҫланды. Хәҙер ботты ҡуллана алаһығыҙ.",
+    "registration_rejected": "❌ Регистрациянан баш тартылды. Һоратыуҙы тағы ебәрә алаһығыҙ.",
 }
 
 START_MESSAGE = (

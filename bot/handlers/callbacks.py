@@ -1,13 +1,13 @@
+from typing import cast
+
 from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import (
     CallbackQuery,
     LabeledPrice,
     Message,
     PreCheckoutQuery,
 )
-from aiogram.exceptions import TelegramAPIError
-from typing import cast
-import time
 from loguru import logger
 
 from bot.config.settings import settings
@@ -15,8 +15,8 @@ from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.i18n.service import is_supported_lang
 from bot.keyboards.main import main_keyboard
-from bot.utils.access import is_admin_user, is_allowed_user
 from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
+from bot.utils.access import is_admin_user, is_allowed_user
 from bot.utils.library import (
     build_library_card,
     build_library_download_text,
@@ -336,11 +336,66 @@ async def download_normal(callback: CallbackQuery) -> None:
         database.set_progress_message_id(job_id, queue_message.message_id)
 
 
-@router.callback_query(F.data.startswith("lang_"))
-async def set_language(callback: CallbackQuery) -> None:
-    if not is_allowed_user(callback.from_user.id):
+@router.callback_query(F.data.startswith("registration_approve:"))
+async def approve_registration(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
         await callback.answer(tr_user(callback.from_user.id, "access_denied"))
         return
+    if database is None or callback.data is None:
+        await callback.answer(tr_user(callback.from_user.id, "internal_error"))
+        return
+    target_user_id = int(callback.data.rsplit(":", 1)[1])
+    database.set_user_role(target_user_id, "user")
+    await callback.answer(tr_user(callback.from_user.id, "registration_approved"))
+    bot = callback.bot
+    if bot is not None:
+        try:
+            await bot.send_message(
+                chat_id=target_user_id,
+                text=tr_user(target_user_id, "registration_approved"),
+                reply_markup=main_keyboard(target_user_id),
+            )
+        except TelegramAPIError as exc:
+            logger.warning(
+                "[registration] failed to notify approved user_id={} error={}",
+                target_user_id,
+                exc,
+            )
+    if isinstance(callback.message, Message):
+        await callback.message.edit_reply_markup(reply_markup=None)
+
+
+@router.callback_query(F.data.startswith("registration_reject:"))
+async def reject_registration(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    if database is None or callback.data is None:
+        await callback.answer(tr_user(callback.from_user.id, "internal_error"))
+        return
+    target_user_id = int(callback.data.rsplit(":", 1)[1])
+    database.set_user_role(target_user_id, "newbie")
+    await callback.answer(tr_user(callback.from_user.id, "registration_rejected"))
+    bot = callback.bot
+    if bot is not None:
+        try:
+            await bot.send_message(
+                chat_id=target_user_id,
+                text=tr_user(target_user_id, "registration_rejected"),
+                reply_markup=main_keyboard(target_user_id),
+            )
+        except TelegramAPIError as exc:
+            logger.warning(
+                "[registration] failed to notify rejected user_id={} error={}",
+                target_user_id,
+                exc,
+            )
+    if isinstance(callback.message, Message):
+        await callback.message.edit_reply_markup(reply_markup=None)
+
+
+@router.callback_query(F.data.startswith("lang_"))
+async def set_language(callback: CallbackQuery) -> None:
     logger.info(
         "[telegram-callback] language user_id={} data={}",
         callback.from_user.id,
@@ -450,6 +505,20 @@ async def successful_payment(message: Message) -> None:
         or payment.total_amount != expected
     ):
         await message.answer(tr_user(message.from_user.id, "payment_rejected"))
+        bot = message.bot
+        if bot is not None:
+            try:
+                await bot.refund_star_payment(
+                    user_id=message.from_user.id,
+                    telegram_payment_charge_id=payment.telegram_payment_charge_id,
+                )
+            except TelegramAPIError as exc:
+                logger.error(
+                    "[telegram-payment] refund failed user_id={} charge_id={} error={}",
+                    message.from_user.id,
+                    payment.telegram_payment_charge_id,
+                    exc,
+                )
         return
 
     if database is not None:
