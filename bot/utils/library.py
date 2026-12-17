@@ -45,7 +45,7 @@ def _library_author(item: dict) -> str:
             ]
             if names:
                 return ", ".join(name for name in names if name)
-    return str(item.get("author") or "—").strip() or "—"
+    return str(item.get("author") or "").strip()
 
 
 def _library_cover(item: dict) -> str:
@@ -105,12 +105,122 @@ def _library_narrators(item: dict) -> str:
     return ""
 
 
+def _library_duration(item: dict) -> tuple[int, int] | None:
+    def find(value: object, *, milliseconds: bool = False, minutes: bool = False) -> tuple[int, int] | None:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, (int, float)):
+            seconds = int(value) * 60 if minutes else int(value)
+            if milliseconds:
+                seconds //= 1000
+            if seconds <= 0:
+                return None
+            hours, remainder = divmod(seconds, 3600)
+            minutes = remainder // 60
+            return hours, minutes
+        if isinstance(value, str):
+            text = value.strip().lower()
+            if ":" in text:
+                parts = [int(part) for part in text.split(":") if part.isdigit()]
+                if len(parts) == 2:
+                    seconds = parts[0] * 60 + parts[1]
+                    hours, remainder = divmod(seconds, 3600)
+                    return hours, remainder // 60
+                if len(parts) == 3:
+                    seconds = parts[0] * 3600 + parts[1] * 60 + parts[2]
+                    hours, remainder = divmod(seconds, 3600)
+                    return hours, remainder // 60
+            digits = "".join(character for character in text if character.isdigit())
+            if digits:
+                seconds = int(digits)
+                if milliseconds:
+                    seconds //= 1000
+                elif minutes:
+                    seconds *= 60
+                if seconds > 0:
+                    hours, remainder = divmod(seconds, 3600)
+                    return hours, remainder // 60
+        return None
+
+    keys = (
+        ("duration", False, False),
+        ("duration_seconds", False, False),
+        ("duration_sec", False, False),
+        ("duration_ms", True, False),
+        ("duration_minutes", False, True),
+        ("length", False, False),
+        ("length_seconds", False, False),
+    )
+    for key, milliseconds, minutes in keys:
+        result = find(item.get(key), milliseconds=milliseconds, minutes=minutes)
+        if result is not None:
+            return result
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        for key, milliseconds, minutes in keys:
+            result = find(metadata.get(key), milliseconds=milliseconds, minutes=minutes)
+            if result is not None:
+                return result
+    return None
+
+
+def _library_page_count(item: dict) -> int | None:
+    def find(value: object) -> int | None:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value if value > 0 else None
+        if isinstance(value, dict):
+            for key in ("count", "total", "pages", "value"):
+                found = find(value.get(key))
+                if found is not None:
+                    return found
+            return None
+        if isinstance(value, str):
+            digits = "".join(character for character in value if character.isdigit())
+            if digits:
+                result = int(digits)
+                return result if result > 0 else None
+        return None
+
+    keys = (
+        "page_count",
+        "pages_count",
+        "pages",
+        "number_of_pages",
+        "page_amount",
+        "printed_pages",
+        "page_total",
+    )
+    for key in keys:
+        result = find(item.get(key))
+        if result is not None:
+            return result
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        for key in keys:
+            result = find(metadata.get(key))
+            if result is not None:
+                return result
+    return None
+
+
+def _library_format_duration(user_id: int, duration: tuple[int, int]) -> str:
+    hours, minutes = duration
+    parts: list[str] = []
+    if hours > 0:
+        parts.append(f"{hours} {tr_user(user_id, 'library_hours')}")
+    if minutes > 0:
+        parts.append(f"{minutes} {tr_user(user_id, 'library_minutes')}")
+    return " ".join(parts)
+
+
 def build_library_card(
     user_id: int,
     item: dict,
     offset: int,
 ) -> tuple[str, str, InlineKeyboardMarkup]:
-    name = str(item.get("title") or "—").strip() or "—"
+    name = str(item.get("title") or "").strip()
     cover_url = _library_cover(item)
     author = _library_author(item)
     content_type_value = item.get("content_type")
@@ -126,7 +236,6 @@ def build_library_card(
             if isinstance(candidate, int):
                 year = candidate
                 break
-    year_text = str(year) if isinstance(year, int) else "—"
     details = f"{_library_icon(content_type_value)} {escape(content_type)}"
     if str(content_type_value or "").strip().lower() == "audiobook":
         narrators = _library_narrators(item)
@@ -135,8 +244,29 @@ def build_library_card(
                 f" • {escape(tr_user(user_id, 'library_narrator'))}: "
                 f"{escape(narrators)}"
             )
-    details += f" • {escape(year_text)}"
-    description = _library_description(item) or "—"
+        duration = _library_duration(item)
+        if duration is not None:
+            duration_text = _library_format_duration(user_id, duration)
+            if duration_text:
+                details = (
+                    f"{_library_icon(content_type_value)} {escape(content_type)}"
+                    f" • {escape(duration_text)}"
+                )
+                if narrators:
+                    details += (
+                        f" • {escape(tr_user(user_id, 'library_narrator'))}: "
+                        f"{escape(narrators)}"
+                    )
+    elif str(content_type_value or "").strip().lower() == "book":
+        page_count = _library_page_count(item)
+        if page_count is not None:
+            details += (
+                f" • {escape(tr_user(user_id, 'library_page_count'))}: "
+                f"{page_count}"
+            )
+    if isinstance(year, int):
+        details += f" • {escape(str(year))}"
+    description = _library_description(item)
     if len(description) > 800:
         description = f"{description[:797].rstrip()}..."
 
@@ -145,14 +275,21 @@ def build_library_card(
         if cover_url
         else ""
     )
-    caption = (
-        f"<b>{escape(name)}</b>\n"
-        f"{cover_line}"
-        f"👤 {escape(author)}\n"
-        f"{details}\n\n"
-        f"<b>{escape(tr_user(user_id, 'library_description'))}</b>\n"
-        f"<blockquote expandable>{escape(description)}</blockquote>"
-    )
+    caption_lines = [f"<b>{escape(name)}</b>"] if name else []
+    if cover_line:
+        caption_lines.append(cover_line.rstrip())
+    if author:
+        caption_lines.append(f"👤 {escape(author)}")
+    caption_lines.append(details)
+    if description:
+        caption_lines.extend(
+            [
+                "",
+                f"<b>{escape(tr_user(user_id, 'library_description'))}</b>",
+                f"<blockquote expandable>{escape(description)}</blockquote>",
+            ]
+        )
+    caption = "\n".join(caption_lines)
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -199,25 +336,43 @@ def build_library_page(
         if not isinstance(item, dict):
             continue
         number = offset + page_index
-        name = str(item.get("title") or "—").strip() or "—"
+        name = str(item.get("title") or "").strip()
         author = _library_author(item)
         content_type_value = item.get("content_type")
         content_type = _library_type(user_id, content_type_value)
         icon = _library_icon(content_type_value)
         year = item.get("original_year")
+        if not isinstance(year, int):
+            metadata = item.get("metadata")
+            if isinstance(metadata, dict):
+                year = metadata.get("original_year")
         year_text = f" ({year})" if isinstance(year, int) else ""
         details = f"{icon} {escape(content_type)}"
         if str(content_type_value or "").strip().lower() == "audiobook":
             narrators = _library_narrators(item)
+            duration = _library_duration(item)
+            if duration is not None:
+                duration_text = _library_format_duration(user_id, duration)
+                if duration_text:
+                    details = f"{icon} {escape(content_type)} • {escape(duration_text)}"
             if narrators:
                 details += (
                     f" • {escape(tr_user(user_id, 'library_narrator'))}: "
                     f"{escape(narrators)}"
                 )
-        lines.append(
-            f"<b>{number}. {escape(name)}</b>\n"
-            f"👤 {escape(author)} • {details}{escape(year_text)}"
-        )
+        elif str(content_type_value or "").strip().lower() == "book":
+            page_count = _library_page_count(item)
+            if page_count is not None:
+                details += (
+                    f" • {escape(tr_user(user_id, 'library_page_count'))}: "
+                    f"{page_count}"
+                )
+        item_lines = [f"<b>{number}. {escape(name)}</b>"] if name else [f"<b>{number}.</b>"]
+        item_details = details + escape(year_text)
+        if author:
+            item_details = f"👤 {escape(author)} • {item_details}"
+        item_lines.append(item_details)
+        lines.append("\n".join(item_lines))
 
     text = "\n\n".join(lines)
     keyboard_rows: list[list[InlineKeyboardButton]] = []
