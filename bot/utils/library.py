@@ -187,10 +187,14 @@ def _library_page_count(item: dict) -> int | None:
         "page_count",
         "pages_count",
         "pages",
+        "paper_page_count",
+        "paper_pages",
+        "total_pages",
         "number_of_pages",
         "page_amount",
         "printed_pages",
         "page_total",
+        "pagination",
     )
     for key in keys:
         result = find(item.get(key))
@@ -215,6 +219,43 @@ def _library_format_duration(user_id: int, duration: tuple[int, int]) -> str:
     return " ".join(parts)
 
 
+def _library_year(item: dict) -> int | None:
+    def find(value: object) -> int | None:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value if 1000 <= value <= 2100 else None
+        if isinstance(value, float):
+            year = int(value)
+            return year if 1000 <= year <= 2100 else None
+        if isinstance(value, str):
+            value = value.strip()
+            if len(value) >= 4 and value[:4].isdigit():
+                year = int(value[:4])
+                return year if 1000 <= year <= 2100 else None
+        return None
+
+    keys = (
+        "original_year",
+        "publication_year",
+        "published_year",
+        "year",
+        "publication_date",
+        "published_at",
+    )
+    for key in keys:
+        year = find(item.get(key))
+        if year is not None:
+            return year
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        for key in keys:
+            year = find(metadata.get(key))
+            if year is not None:
+                return year
+    return None
+
+
 def build_library_card(
     user_id: int,
     item: dict,
@@ -225,17 +266,7 @@ def build_library_card(
     author = _library_author(item)
     content_type_value = item.get("content_type")
     content_type = _library_type(user_id, content_type_value)
-    year = item.get("original_year")
-    if not isinstance(year, int):
-        metadata = item.get("metadata")
-        if isinstance(metadata, dict):
-            year = metadata.get("original_year")
-    if not isinstance(year, int):
-        for key in ("year", "publication_year", "published_year"):
-            candidate = item.get(key)
-            if isinstance(candidate, int):
-                year = candidate
-                break
+    year = _library_year(item)
     details = f"{_library_icon(content_type_value)} {escape(content_type)}"
     if str(content_type_value or "").strip().lower() == "audiobook":
         narrators = _library_narrators(item)
@@ -270,14 +301,7 @@ def build_library_card(
     if len(description) > 800:
         description = f"{description[:797].rstrip()}..."
 
-    cover_line = (
-        f'📷 <a href="{escape(cover_url)}">{escape(tr_user(user_id, "library_cover"))}</a>\n'
-        if cover_url
-        else ""
-    )
     caption_lines = [f"<b>{escape(name)}</b>"] if name else []
-    if cover_line:
-        caption_lines.append(cover_line.rstrip())
     if author:
         caption_lines.append(f"👤 {escape(author)}")
     caption_lines.append(details)
@@ -341,11 +365,7 @@ def build_library_page(
         content_type_value = item.get("content_type")
         content_type = _library_type(user_id, content_type_value)
         icon = _library_icon(content_type_value)
-        year = item.get("original_year")
-        if not isinstance(year, int):
-            metadata = item.get("metadata")
-            if isinstance(metadata, dict):
-                year = metadata.get("original_year")
+        year = _library_year(item)
         year_text = f" ({year})" if isinstance(year, int) else ""
         details = f"{icon} {escape(content_type)}"
         if str(content_type_value or "").strip().lower() == "audiobook":
@@ -414,5 +434,4 @@ def build_library_page(
         )
     if pagination:
         keyboard_rows.append(pagination)
-
     return text, InlineKeyboardMarkup(inline_keyboard=keyboard_rows) if keyboard_rows else None
