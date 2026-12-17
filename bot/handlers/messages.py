@@ -107,6 +107,7 @@ async def handle_text(message: Message) -> None:
     downloads_text = tr_user(user_id, "btn_downloads")
     system_status_text = tr_user(user_id, "btn_system_status")
     reset_queue_text = tr_user(user_id, "btn_reset_queue")
+    reset_limits_text = tr_user(user_id, "btn_reset_limits")
     text = (message.text or "").strip()
 
     if is_admin(user_id) and text == admin_mode_text:
@@ -130,6 +131,16 @@ async def handle_text(message: Message) -> None:
         reset_count = database.reset_queue()
         await message.answer(
             tr_user(user_id, "queue_reset", count=reset_count),
+            reply_markup=main_keyboard(user_id, admin_mode=True),
+        )
+        return
+    if is_admin(user_id) and text == reset_limits_text:
+        if database is None:
+            await message.answer(tr_user(user_id, "internal_error"))
+            return
+        database.reset_all_limits()
+        await message.answer(
+            tr_user(user_id, "limits_reset"),
             reply_markup=main_keyboard(user_id, admin_mode=True),
         )
         return

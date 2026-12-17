@@ -72,6 +72,11 @@ class Database:
                 UNIQUE(key, value)
             );
 
+            CREATE TABLE IF NOT EXISTS limit_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                reset_at REAL NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS download_urls (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 download_url TEXT NOT NULL UNIQUE,
@@ -370,6 +375,11 @@ class Database:
 
     def count_recent_jobs(self, user_id: int, window_seconds: int) -> int:
         cutoff = time.time() - window_seconds
+        reset_row = self.connection.execute(
+            "SELECT reset_at FROM limit_state WHERE id = 1"
+        ).fetchone()
+        if reset_row is not None:
+            cutoff = max(cutoff, float(reset_row["reset_at"]))
         row = self.connection.execute(
             """
             SELECT COUNT(*) AS count
@@ -395,6 +405,11 @@ class Database:
     ) -> int | None:
         with self._lock:
             cutoff = time.time() - window_seconds
+            reset_row = self.connection.execute(
+                "SELECT reset_at FROM limit_state WHERE id = 1"
+            ).fetchone()
+            if reset_row is not None:
+                cutoff = max(cutoff, float(reset_row["reset_at"]))
             row = self.connection.execute(
                 """
                 SELECT COUNT(*) AS count
@@ -435,6 +450,11 @@ class Database:
 
     def get_recent_limit_reset_seconds(self, user_id: int, window_seconds: int) -> int:
         cutoff = time.time() - window_seconds
+        reset_row = self.connection.execute(
+            "SELECT reset_at FROM limit_state WHERE id = 1"
+        ).fetchone()
+        if reset_row is not None:
+            cutoff = max(cutoff, float(reset_row["reset_at"]))
         row = self.connection.execute(
             """
             SELECT MIN(created_at) AS first_created_at
@@ -493,6 +513,11 @@ class Database:
     ) -> int | None:
         with self._lock:
             cutoff = time.time() - window_seconds
+            reset_row = self.connection.execute(
+                "SELECT reset_at FROM limit_state WHERE id = 1"
+            ).fetchone()
+            if reset_row is not None:
+                cutoff = max(cutoff, float(reset_row["reset_at"]))
             row = self.connection.execute(
                 """
                 SELECT COUNT(*) AS count
@@ -650,6 +675,18 @@ class Database:
         )
         self.connection.commit()
         return cursor.rowcount
+
+    def reset_all_limits(self) -> None:
+        with self._lock:
+            self.connection.execute(
+                """
+                INSERT INTO limit_state (id, reset_at)
+                VALUES (1, ?)
+                ON CONFLICT(id) DO UPDATE SET reset_at = excluded.reset_at
+                """,
+                (time.time(),),
+            )
+            self.connection.commit()
 
     def reset_processing_jobs(self, max_attempts: int = 3) -> int:
         cursor = self.connection.execute(

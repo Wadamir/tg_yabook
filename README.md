@@ -109,6 +109,8 @@ Compose mounts `./storage` into the bot container for its SQLite database. It al
 | `APP_DEBUG` | No; defaults to `false` | Enables debug logging |
 | `WORKER_MAX_ATTEMPTS` | No; defaults to `3` | Maximum recovery attempts for a job left processing after a bot failure or restart |
 
+The administrator menu includes separate actions for clearing the waiting queue and resetting download limits. Resetting limits applies to all users, starts a new rolling 24-hour accounting period, and does not delete queue or download history.
+
 ## Language and Menu
 
 On first `/start`, the bot asks the user to choose Bashkir, English, or Russian and stores the choice in SQLite.
