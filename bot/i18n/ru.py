@@ -130,6 +130,7 @@ TEXTS = {
     "duration_hours_minutes": "{hours} ч {minutes} мин",
 
     "unsupported_platform": "❌ Отправьте корректную ссылку Yandex Books.",
+    "unsupported_media": "❌ Голосовые сообщения и файлы не поддерживаются. Отправьте ссылку Yandex Books.",
     "no_audio_available": "❌ Для этой ссылки Yandex Books аудиокнига недоступна.",
     "not_audiobook_link": "❌ Это ссылка не на аудиоверсию, пожалуйста пришлите верную ссылку.",
     "virtual_narrator": "❌ Виртуальный рассказчик невозможно скачать.",

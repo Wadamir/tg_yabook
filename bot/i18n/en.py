@@ -130,6 +130,7 @@ TEXTS = {
     "duration_hours_minutes": "{hours} h {minutes} min",
 
     "unsupported_platform": "❌ Please send a valid Yandex Books link.",
+    "unsupported_media": "❌ Voice messages and file attachments are not supported. Send a Yandex Books link.",
     "no_audio_available": "❌ No audiobook is available for this Yandex Books link.",
     "not_audiobook_link": "❌ This link is not for an audiobook. Please send a valid audiobook link.",
     "virtual_narrator": "❌ Virtual narrator cannot be downloaded.",

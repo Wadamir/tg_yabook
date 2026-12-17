@@ -534,3 +534,18 @@ async def handle_text(message: Message) -> None:
         )
     if database is not None:
         database.set_progress_message_id(job_id, queue_message.message_id)
+
+
+@router.message()
+async def handle_unsupported_media(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    user_id = message.from_user.id
+    if not is_allowed_user(user_id):
+        await message.answer(tr_user(user_id, "access_denied"))
+        return
+    logger.warning(
+        "[message] received user_id={} kind=unsupported_media",
+        user_id,
+    )
+    await message.answer(tr_user(user_id, "unsupported_media"))

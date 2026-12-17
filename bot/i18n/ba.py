@@ -130,6 +130,7 @@ TEXTS = {
     "duration_hours_minutes": "{hours} сәғ {minutes} минут",
 
     "unsupported_platform": "❌ Yandex Booksтың дөрөҫ һылтанмаһын ебәрегеҙ.",
+    "unsupported_media": "❌ Тауыш яҙмалары һәм файлдар ҡулланылмай. Yandex Books һылтанмаһын ебәрегеҙ.",
     "no_audio_available": "❌ Был Yandex Books һылтанмаһында аудиоверсия юҡ.",
     "not_audiobook_link": "❌ Был һылтанма аудиоверсияға түгел, дөрөҫ һылтанма ебәрегеҙ.",
     "virtual_narrator": "❌ Виртуаль һөйләүсе аудиокитабын күсереп алып булмай.",
