@@ -181,7 +181,7 @@ async def handle_text(message: Message) -> None:
         elif text == downloads_text:
             report = build_downloads_stats_text(database, language)
         else:
-            report = build_system_info_text()
+            report = build_system_info_text(language)
         await message.answer(
             report,
             parse_mode="HTML",

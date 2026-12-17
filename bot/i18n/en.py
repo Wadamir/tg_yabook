@@ -134,6 +134,47 @@ TEXTS = {
         "Failed: <b>{failed}</b>\n"
         "Failure rate: <b>{failure_rate}%</b>"
     ),
+    "admin_overview_stats": (
+        "📊 <b>Administrator statistics</b>\n\n"
+        "👥 Users: <b>{users}</b>\n"
+        "🆕 New today: <b>{users_today}</b>\n"
+        "🟢 Active today: <b>{active_today}</b>\n"
+        "📥 Jobs today: <b>{downloads_today}</b>\n"
+        "⏳ Queued: <b>{queued}</b>\n"
+        "⚙️ Processing: <b>{processing}</b>\n"
+        "✅ Completed: <b>{completed}</b>\n"
+        "❌ Failed: <b>{failed}</b>\n"
+        "⭐ Donations: <b>{stars} {stars_label}</b>"
+    ),
+    "admin_user_stats": (
+        "👥 <b>User statistics</b>\n\n"
+        "Registered users: <b>{users}</b>\n"
+        "New today: <b>{users_today}</b>\n"
+        "Active today: <b>{active_today}</b>\n\n"
+        "<b>Top users</b>\n{top_users}"
+    ),
+    "admin_download_stats": (
+        "📥 <b>Download statistics</b>\n\n"
+        "Total: <b>{total}</b>\n"
+        "Today: <b>{today}</b>\n"
+        "Queued: <b>{queued}</b>\n"
+        "Processing: <b>{processing}</b>\n"
+        "Completed: <b>{completed}</b>\n"
+        "Failed: <b>{failed}</b>\n"
+        "Failure rate: <b>{failure_rate}%</b>"
+    ),
+    "top_user_jobs": "{count} jobs",
+    "stars": "Stars",
+    "system_uptime": "{days}d {hours}h {minutes}m",
+    "system_info": (
+        "⚙️ <b>System Information</b>\n"
+        "Uptime: {uptime}\n"
+        "CPU Usage: {cpu:.1f}%\n"
+        "Memory Usage: {memory:.1f}% "
+        "(Bot RSS: {rss:.1f} MB)\n"
+        "Disk Space: {disk:.1f}% used ({disk_path})\n"
+        "Environment: {environment}"
+    ),
 
     "job_completed": "✅ Your job has been completed successfully.",
     "download_link_ready": (

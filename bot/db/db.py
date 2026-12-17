@@ -565,7 +565,7 @@ class Database:
             SELECT started_at
             FROM download_jobs
             WHERE user_id = ?
-              AND started_at IS NOT NULL
+                AND started_at IS NOT NULL
             ORDER BY started_at DESC
             LIMIT 1
             """,

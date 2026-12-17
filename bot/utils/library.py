@@ -106,18 +106,23 @@ def _library_narrators(item: dict) -> str:
 
 
 def _library_duration(item: dict) -> tuple[int, int] | None:
-    def find(value: object, *, milliseconds: bool = False, minutes: bool = False) -> tuple[int, int] | None:
+    def find(
+        value: object,
+        *,
+        milliseconds: bool = False,
+        duration_in_minutes: bool = False,
+    ) -> tuple[int, int] | None:
         if isinstance(value, bool):
             return None
         if isinstance(value, (int, float)):
-            seconds = int(value) * 60 if minutes else int(value)
+            seconds = int(value) * 60 if duration_in_minutes else int(value)
             if milliseconds:
                 seconds //= 1000
             if seconds <= 0:
                 return None
             hours, remainder = divmod(seconds, 3600)
-            minutes = remainder // 60
-            return hours, minutes
+            minute_count = remainder // 60
+            return hours, minute_count
         if isinstance(value, str):
             text = value.strip().lower()
             if ":" in text:
@@ -135,7 +140,7 @@ def _library_duration(item: dict) -> tuple[int, int] | None:
                 seconds = int(digits)
                 if milliseconds:
                     seconds //= 1000
-                elif minutes:
+                elif duration_in_minutes:
                     seconds *= 60
                 if seconds > 0:
                     hours, remainder = divmod(seconds, 3600)
@@ -151,14 +156,22 @@ def _library_duration(item: dict) -> tuple[int, int] | None:
         ("length", False, False),
         ("length_seconds", False, False),
     )
-    for key, milliseconds, minutes in keys:
-        result = find(item.get(key), milliseconds=milliseconds, minutes=minutes)
+    for key, milliseconds, duration_in_minutes in keys:
+        result = find(
+            item.get(key),
+            milliseconds=milliseconds,
+            duration_in_minutes=duration_in_minutes,
+        )
         if result is not None:
             return result
     metadata = item.get("metadata")
     if isinstance(metadata, dict):
-        for key, milliseconds, minutes in keys:
-            result = find(metadata.get(key), milliseconds=milliseconds, minutes=minutes)
+        for key, milliseconds, duration_in_minutes in keys:
+            result = find(
+                metadata.get(key),
+                milliseconds=milliseconds,
+                duration_in_minutes=duration_in_minutes,
+            )
             if result is not None:
                 return result
     return None

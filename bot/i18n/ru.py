@@ -134,6 +134,47 @@ TEXTS = {
         "Ошибки: <b>{failed}</b>\n"
         "Процент ошибок: <b>{failure_rate}%</b>"
     ),
+    "admin_overview_stats": (
+        "📊 <b>Статистика администратора</b>\n\n"
+        "👥 Пользователи: <b>{users}</b>\n"
+        "🆕 Новых сегодня: <b>{users_today}</b>\n"
+        "🟢 Активных сегодня: <b>{active_today}</b>\n"
+        "📥 Сегодня задач: <b>{downloads_today}</b>\n"
+        "⏳ В очереди: <b>{queued}</b>\n"
+        "⚙️ Обрабатываются: <b>{processing}</b>\n"
+        "✅ Завершено: <b>{completed}</b>\n"
+        "❌ Ошибки: <b>{failed}</b>\n"
+        "⭐ Пожертвования: <b>{stars} {stars_label}</b>"
+    ),
+    "admin_user_stats": (
+        "👥 <b>Статистика пользователей</b>\n\n"
+        "Всего пользователей: <b>{users}</b>\n"
+        "Новых сегодня: <b>{users_today}</b>\n"
+        "Активных сегодня: <b>{active_today}</b>\n\n"
+        "<b>Топ пользователей</b>\n{top_users}"
+    ),
+    "admin_download_stats": (
+        "📥 <b>Статистика загрузок</b>\n\n"
+        "Всего: <b>{total}</b>\n"
+        "Сегодня: <b>{today}</b>\n"
+        "В очереди: <b>{queued}</b>\n"
+        "Обрабатываются: <b>{processing}</b>\n"
+        "Завершено: <b>{completed}</b>\n"
+        "Ошибки: <b>{failed}</b>\n"
+        "Процент ошибок: <b>{failure_rate}%</b>"
+    ),
+    "top_user_jobs": "{count} загрузок",
+    "stars": "Stars",
+    "system_uptime": "{days} дн. {hours} ч. {minutes} мин.",
+    "system_info": (
+        "⚙️ <b>Информация о системе</b>\n"
+        "Время работы: {uptime}\n"
+        "Загрузка CPU: {cpu:.1f}%\n"
+        "Использование памяти: {memory:.1f}% "
+        "(RSS бота: {rss:.1f} МБ)\n"
+        "Диск: {disk:.1f}% занято ({disk_path})\n"
+        "Окружение: {environment}"
+    ),
 
     "job_completed": "✅ Ваша задача успешно выполнена.",
     "download_link_ready": (

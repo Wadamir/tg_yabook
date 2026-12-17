@@ -134,6 +134,47 @@ TEXTS = {
         "Хаталар: <b>{failed}</b>\n"
         "Хата нисбәте: <b>{failure_rate}%</b>"
     ),
+    "admin_overview_stats": (
+        "📊 <b>Администратор статистикаһы</b>\n\n"
+        "👥 Ҡулланыусылар: <b>{users}</b>\n"
+        "🆕 Бөгөн яңы: <b>{users_today}</b>\n"
+        "🟢 Бөгөн активлы: <b>{active_today}</b>\n"
+        "📥 Бөгөнге эштәр: <b>{downloads_today}</b>\n"
+        "⏳ Сиратта: <b>{queued}</b>\n"
+        "⚙️ Эшкәртелә: <b>{processing}</b>\n"
+        "✅ Тәмамланды: <b>{completed}</b>\n"
+        "❌ Хаталар: <b>{failed}</b>\n"
+        "⭐ Ярҙамдар: <b>{stars} {stars_label}</b>"
+    ),
+    "admin_user_stats": (
+        "👥 <b>Ҡулланыусылар статистикаһы</b>\n\n"
+        "Барлығы: <b>{users}</b>\n"
+        "Бөгөнге яңы: <b>{users_today}</b>\n"
+        "Бөгөнге активлы: <b>{active_today}</b>\n\n"
+        "<b>Иң активлы ҡулланыусылар</b>\n{top_users}"
+    ),
+    "admin_download_stats": (
+        "📥 <b>Күсереп алыу статистикаһы</b>\n\n"
+        "Барлығы: <b>{total}</b>\n"
+        "Бөгөн: <b>{today}</b>\n"
+        "Сиратта: <b>{queued}</b>\n"
+        "Эшкәртелә: <b>{processing}</b>\n"
+        "Тәмамланды: <b>{completed}</b>\n"
+        "Хаталар: <b>{failed}</b>\n"
+        "Хата нисбәте: <b>{failure_rate}%</b>"
+    ),
+    "top_user_jobs": "{count} күсереп алыу",
+    "stars": "Stars",
+    "system_uptime": "{days} көн {hours} сәғ. {minutes} минут",
+    "system_info": (
+        "⚙️ <b>Система тураһында мәғлүмәт</b>\n"
+        "Эшләү ваҡыты: {uptime}\n"
+        "CPU йөкләнеше: {cpu:.1f}%\n"
+        "Хәтер ҡулланыу: {memory:.1f}% "
+        "(Бот RSS: {rss:.1f} МБ)\n"
+        "Диск: {disk:.1f}% тулған ({disk_path})\n"
+        "Мөхит: {environment}"
+    ),
 
     "job_completed": "✅ Мәсьәләһеғыҙ уңышлы тамамланды.",
     "download_link_ready": (
