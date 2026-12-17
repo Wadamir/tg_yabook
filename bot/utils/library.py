@@ -27,6 +27,24 @@ def _library_author(item: dict) -> str:
     authors = item.get("authors")
     if isinstance(authors, list) and authors:
         return ", ".join(str(author).strip() for author in authors if str(author).strip())
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        metadata_authors = metadata.get("authors")
+        if isinstance(metadata_authors, list) and metadata_authors:
+            return ", ".join(
+                str(author).strip()
+                for author in metadata_authors
+                if str(author).strip()
+            )
+        author_entities = metadata.get("author_entities")
+        if isinstance(author_entities, list) and author_entities:
+            names = [
+                str(author.get("name") or "").strip()
+                for author in author_entities
+                if isinstance(author, dict)
+            ]
+            if names:
+                return ", ".join(name for name in names if name)
     return str(item.get("author") or "—").strip() or "—"
 
 
@@ -35,6 +53,26 @@ def _library_cover(item: dict) -> str:
         cover = str(item.get(key) or "").strip()
         if cover:
             return cover
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        for key in ("cover_url", "cover", "image_url", "poster_url"):
+            cover = str(metadata.get(key) or "").strip()
+            if cover:
+                return cover
+    return ""
+
+
+def _library_description(item: dict) -> str:
+    for key in ("description", "annotation", "short_description"):
+        value = str(item.get(key) or "").strip()
+        if value:
+            return value
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        for key in ("description", "annotation", "short_description"):
+            value = str(metadata.get(key) or "").strip()
+            if value:
+                return value
     return ""
 
 
@@ -50,17 +88,17 @@ def build_library_card(
     content_type = _library_type(user_id, content_type_value)
     year = item.get("original_year")
     if not isinstance(year, int):
+        metadata = item.get("metadata")
+        if isinstance(metadata, dict):
+            year = metadata.get("original_year")
+    if not isinstance(year, int):
         for key in ("year", "publication_year", "published_year"):
-            year = item.get(key)
-            if isinstance(year, int):
+            candidate = item.get(key)
+            if isinstance(candidate, int):
+                year = candidate
                 break
     year_text = str(year) if isinstance(year, int) else "—"
-    description = str(
-        item.get("description")
-        or item.get("short_description")
-        or item.get("annotation")
-        or "—"
-    ).strip()
+    description = _library_description(item) or "—"
     if len(description) > 800:
         description = f"{description[:797].rstrip()}..."
 

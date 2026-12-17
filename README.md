@@ -14,7 +14,7 @@ In particular:
 - Private messages with supported `books.yandex.ru` audiobook links are checked and queued; ordinary books without an audio version are rejected with an explanation.
 - Requests are stored in SQLite and processed by a background worker after their scheduled delay.
 - The worker creates a task in the always-running downloader HTTP API and receives progress over SSE.
-- The Library button loads downloaded items from `GET /library?limit=10&offset=0`, with inline pagination and numbered download-link buttons.
+- The Library button loads downloaded items from `GET /library?limit=5&offset=0`, with five-item pagination and numbered book cards.
 - `DAILY_DOWNLOAD_LIMIT` and the `DOWNLOAD_INTERVAL_MIN_SECONDS`–`DOWNLOAD_INTERVAL_MAX_SECONDS` interval are enforced by the bot.
 - The downloader task ID is stored in SQLite so the bot can resume watching after its own restart.
 
