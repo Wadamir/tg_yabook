@@ -76,6 +76,35 @@ def _library_description(item: dict) -> str:
     return ""
 
 
+def _library_narrators(item: dict) -> str:
+    narrators = item.get("narrators")
+    if isinstance(narrators, list) and narrators:
+        return ", ".join(
+            str(narrator).strip()
+            for narrator in narrators
+            if str(narrator).strip()
+        )
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        metadata_narrators = metadata.get("narrators")
+        if isinstance(metadata_narrators, list) and metadata_narrators:
+            return ", ".join(
+                str(narrator).strip()
+                for narrator in metadata_narrators
+                if str(narrator).strip()
+            )
+        narrator_entities = metadata.get("narrator_entities")
+        if isinstance(narrator_entities, list) and narrator_entities:
+            names = [
+                str(narrator.get("name") or "").strip()
+                for narrator in narrator_entities
+                if isinstance(narrator, dict)
+            ]
+            if names:
+                return ", ".join(name for name in names if name)
+    return ""
+
+
 def build_library_card(
     user_id: int,
     item: dict,
@@ -98,6 +127,15 @@ def build_library_card(
                 year = candidate
                 break
     year_text = str(year) if isinstance(year, int) else "—"
+    details = f"{_library_icon(content_type_value)} {escape(content_type)}"
+    if str(content_type_value or "").strip().lower() == "audiobook":
+        narrators = _library_narrators(item)
+        if narrators:
+            details += (
+                f" • {escape(tr_user(user_id, 'library_narrator'))}: "
+                f"{escape(narrators)}"
+            )
+    details += f" • {escape(year_text)}"
     description = _library_description(item) or "—"
     if len(description) > 800:
         description = f"{description[:797].rstrip()}..."
@@ -111,7 +149,7 @@ def build_library_card(
         f"<b>{escape(name)}</b>\n"
         f"{cover_line}"
         f"👤 {escape(author)}\n"
-        f"{_library_icon(content_type_value)} {escape(content_type)} • {escape(year_text)}\n\n"
+        f"{details}\n\n"
         f"<b>{escape(tr_user(user_id, 'library_description'))}</b>\n"
         f"<blockquote expandable>{escape(description)}</blockquote>"
     )
@@ -168,9 +206,17 @@ def build_library_page(
         icon = _library_icon(content_type_value)
         year = item.get("original_year")
         year_text = f" ({year})" if isinstance(year, int) else ""
+        details = f"{icon} {escape(content_type)}"
+        if str(content_type_value or "").strip().lower() == "audiobook":
+            narrators = _library_narrators(item)
+            if narrators:
+                details += (
+                    f" • {escape(tr_user(user_id, 'library_narrator'))}: "
+                    f"{escape(narrators)}"
+                )
         lines.append(
             f"<b>{number}. {escape(name)}</b>\n"
-            f"👤 {escape(author)} • {icon} {escape(content_type)}{escape(year_text)}"
+            f"👤 {escape(author)} • {details}{escape(year_text)}"
         )
 
     text = "\n\n".join(lines)

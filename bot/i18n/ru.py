@@ -70,6 +70,7 @@ TEXTS = {
     "library_back": "⬅️ Назад к списку",
     "library_description": "Краткое описание",
     "library_cover": "Обложка",
+    "library_narrator": "Читает",
     "library_card_not_found": "Карточка книги больше недоступна.",
     "library_link": "🔗 Скачать",
     "library_link_error": "❌ Не удалось получить ссылку для скачивания.",
