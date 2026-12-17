@@ -131,24 +131,6 @@ def build_library_page(
     text = "\n\n".join(lines)
     keyboard_rows: list[list[InlineKeyboardButton]] = []
 
-    pagination: list[InlineKeyboardButton] = []
-    if offset > 0:
-        pagination.append(
-            InlineKeyboardButton(
-                text=tr_user(user_id, "library_prev"),
-                callback_data=f"library_page:{max(0, offset - LIBRARY_PAGE_SIZE)}",
-            )
-        )
-    if offset + len(items) < total:
-        pagination.append(
-            InlineKeyboardButton(
-                text=tr_user(user_id, "library_next"),
-                callback_data=f"library_page:{offset + LIBRARY_PAGE_SIZE}",
-            )
-        )
-    if pagination:
-        keyboard_rows.append(pagination)
-
     number_row: list[InlineKeyboardButton] = []
     for page_index, item in enumerate(items, start=1):
         if not isinstance(item, dict):
@@ -168,5 +150,23 @@ def build_library_page(
             number_row = []
     if number_row:
         keyboard_rows.append(number_row)
+
+    pagination: list[InlineKeyboardButton] = []
+    if offset > 0:
+        pagination.append(
+            InlineKeyboardButton(
+                text=tr_user(user_id, "library_prev"),
+                callback_data=f"library_page:{max(0, offset - LIBRARY_PAGE_SIZE)}",
+            )
+        )
+    if offset + len(items) < total:
+        pagination.append(
+            InlineKeyboardButton(
+                text=tr_user(user_id, "library_next"),
+                callback_data=f"library_page:{offset + LIBRARY_PAGE_SIZE}",
+            )
+        )
+    if pagination:
+        keyboard_rows.append(pagination)
 
     return text, InlineKeyboardMarkup(inline_keyboard=keyboard_rows) if keyboard_rows else None
