@@ -60,10 +60,18 @@ async def main() -> None:
             reset_processing,
         )
     logger.info("Database initialized at {} [success]", settings.db_path)
-    configure_database(database)
+    api_timeout = aiohttp.ClientTimeout(
+        total=None,
+        connect=15,
+        sock_connect=15,
+        sock_read=120,
+    )
+    api_session = aiohttp.ClientSession(timeout=api_timeout)
+    yabooks_client = YabooksApiClient(api_session)
+    configure_database(database, yabooks_client)
     configure_i18n(database)
     configure_commands(database)
-    configure_callbacks(database)
+    configure_callbacks(database, yabooks_client)
 
     try:
         await verify_startup_dependencies()
@@ -87,14 +95,6 @@ async def main() -> None:
     except Exception as exc:
         logger.exception("[telegram-startup] getMe failed: {}", exc)
 
-    api_timeout = aiohttp.ClientTimeout(
-        total=None,
-        connect=15,
-        sock_connect=15,
-        sock_read=120,
-    )
-    api_session = aiohttp.ClientSession(timeout=api_timeout)
-    yabooks_client = YabooksApiClient(api_session)
     download_task = asyncio.create_task(
         download_worker(bot, database, yabooks_client)
     )

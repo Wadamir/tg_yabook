@@ -82,6 +82,13 @@ class YabooksApiClient:
         ) as response:
             return await self._json_response(response)
 
+    async def get_library(self, limit: int = 10, offset: int = 0) -> dict[str, Any]:
+        async with self.session.get(
+            f"{self.base_url}/library",
+            params={"limit": limit, "offset": offset},
+        ) as response:
+            return await self._json_response(response)
+
     async def download_book(
         self,
         url: str,

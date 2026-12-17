@@ -16,9 +16,12 @@ from bot.i18n.service import is_supported_lang
 from bot.keyboards.main import main_keyboard
 from bot.utils.access import is_admin_user, is_allowed_user
 from bot.utils.files import delete_m4b_file, list_m4b_files
+from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
+from bot.utils.library import build_library_page
 
 router = Router(name="callbacks")
 database: Database | None = None
+yabooks_client: YabooksApiClient | None = None
 
 
 def _file_at_callback_index(data: str) -> dict | None:
@@ -32,9 +35,94 @@ def _file_at_callback_index(data: str) -> dict | None:
     return files[index - 1]
 
 
-def configure_callbacks(db: Database) -> None:
-    global database
+def configure_callbacks(db: Database, client: YabooksApiClient) -> None:
+    global database, yabooks_client
     database = db
+    yabooks_client = client
+
+
+@router.callback_query(F.data.startswith("library_page:"))
+async def library_page(callback: CallbackQuery) -> None:
+    if not is_allowed_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    if yabooks_client is None:
+        await callback.answer(tr_user(callback.from_user.id, "internal_error"), show_alert=True)
+        return
+    try:
+        offset = int((callback.data or "").split(":", 1)[1])
+    except (IndexError, ValueError):
+        await callback.answer()
+        return
+    if offset < 0:
+        await callback.answer()
+        return
+
+    await callback.answer()
+    try:
+        payload = await yabooks_client.get_library(limit=10, offset=offset)
+    except YabooksApiError as exc:
+        logger.warning(
+            "[library] page failed user_id={} offset={} error={}",
+            callback.from_user.id,
+            offset,
+            exc,
+        )
+        await callback.answer(
+            tr_user(callback.from_user.id, "library_link_error"),
+            show_alert=True,
+        )
+        return
+    text, keyboard = build_library_page(callback.from_user.id, payload, offset)
+    if callback.message is not None:
+        accessible_message = cast(Message, callback.message)
+        await accessible_message.edit_text(
+            text,
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+
+
+@router.callback_query(F.data.startswith("library_link:"))
+async def library_link(callback: CallbackQuery) -> None:
+    if not is_allowed_user(callback.from_user.id):
+        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
+        return
+    if yabooks_client is None:
+        await callback.answer(tr_user(callback.from_user.id, "internal_error"), show_alert=True)
+        return
+    object_id = (callback.data or "").split(":", 1)[1]
+    if not object_id:
+        await callback.answer()
+        return
+    try:
+        payload = await yabooks_client.get_download_link(object_id)
+    except YabooksApiError as exc:
+        logger.warning(
+            "[library] link failed user_id={} object_id={} error={}",
+            callback.from_user.id,
+            object_id,
+            exc,
+        )
+        await callback.answer(
+            tr_user(callback.from_user.id, "library_link_error"),
+            show_alert=True,
+        )
+        return
+    download_url = str(payload.get("download_url") or "").strip()
+    if not download_url:
+        await callback.answer(
+            tr_user(callback.from_user.id, "library_link_error"),
+            show_alert=True,
+        )
+        return
+    await callback.answer(tr_user(callback.from_user.id, "library_link"))
+    if callback.message is not None:
+        accessible_message = cast(Message, callback.message)
+        await accessible_message.answer(
+            f"{tr_user(callback.from_user.id, 'library_link')}: {download_url}",
+            disable_web_page_preview=True,
+        )
 
 
 @router.callback_query(F.data.startswith("lang_"))

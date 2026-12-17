@@ -35,17 +35,21 @@ from bot.admin.stats import (
     build_users_stats_text,
 )
 from bot.utils.files import list_m4b_files
+from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
+from bot.utils.library import build_library_page
 
 router = Router(name="messages")
 
 URL_PATTERN = re.compile(r"https?://[^\s]+")
 database: Database | None = None
+yabooks_client: YabooksApiClient | None = None
 admin_modes: set[int] = set()
 
 
-def configure_database(db: Database) -> None:
-    global database
+def configure_database(db: Database, client: YabooksApiClient) -> None:
+    global database, yabooks_client
     database = db
+    yabooks_client = client
 
 
 def send_queue_full_message(database: Database, user_id: int) -> str:
@@ -267,84 +271,20 @@ async def handle_text(message: Message) -> None:
         return
 
     if text == user_downloads_text:
-        if database is None:
+        if yabooks_client is None:
             await message.answer(tr_user(user_id, "internal_error"))
             return
-
-        recent = database.get_user_downloads_last_24h(user_id)
-        queued = database.get_user_queue(user_id)
-        lines = [
-            tr_user(user_id, "user_downloads_title"),
-            "",
-            tr_user(user_id, "downloads_last_24h"),
-        ]
-
-        if not recent:
-            lines.append(tr_user(user_id, "downloads_empty"))
-        else:
-            for row in recent:
-                title = str(row["title"] or row["slug"] or "Unknown")
-                status_key = f"download_status_{str(row['status'])}"
-                status = tr_user(user_id, status_key)
-                metadata = []
-                author = str(row["author"] or "").strip()
-                rating = str(row["rating"] or "").strip()
-                if author:
-                    metadata.append(author)
-                if rating:
-                    metadata.append(f"★ {rating}")
-                series = str(row["series"] or "").strip()
-                publisher = str(row["publisher"] or "").strip()
-                year = str(row["year"] or "").strip()
-                duration = str(row["duration"] or "").strip()
-                narrator = str(row["narrator"] or "").strip()
-                isbn = str(row["isbn"] or "").strip()
-                genres = str(row["genres"] or "").strip()
-                for extra in (series, publisher, year, duration, narrator, isbn, genres):
-                    if extra:
-                        metadata.append(extra)
-                suffix = f" ({', '.join(metadata)})" if metadata else ""
-                line = f"• <b>{escape(title)}</b>{escape(suffix)} — <b>{escape(status)}</b>"
-                cover_url = str(row["cover_url"] or "").strip()
-                if cover_url:
-                    line += (
-                        f'\n  <a href="{escape(cover_url, quote=True)}">'
-                        f'{escape(tr_user(user_id, "cover_label"))}</a>'
-                    )
-                description = str(row["description"] or "").strip()
-                if description:
-                    line += f"\n  <i>{escape(description[:300])}</i>"
-                lines.append(line)
-
-        lines.extend([
-            "",
-            tr_user(user_id, "downloads_queue"),
-        ])
-        if not queued:
-            lines.append(tr_user(user_id, "downloads_queue_empty"))
-        else:
-            for index, row in enumerate(queued, start=1):
-                title = str(row["title"] or row["slug"] or "Unknown")
-                status_key = f"download_status_{str(row['status'])}"
-                status = tr_user(user_id, status_key)
-                wait_seconds = max(
-                    0,
-                    int(float(row["available_at"]) - time.time()),
-                )
-                wait_text = format_duration(
-                    database.get_user_language(user_id) or "en",
-                    wait_seconds,
-                    tr_user,
-                )
-                lines.append(
-                    f"{index}. <b>{escape(title)}</b> — "
-                    f"<b>{escape(status)}</b>, "
-                    f"<b>{escape(wait_text)}</b>"
-                )
-
+        try:
+            payload = await yabooks_client.get_library(limit=10, offset=0)
+        except YabooksApiError as exc:
+            logger.warning("[library] page failed user_id={} error={}", user_id, exc)
+            await message.answer(tr_user(user_id, "library_link_error"))
+            return
+        text, keyboard = build_library_page(user_id, payload, offset=0)
         await message.answer(
-            "\n".join(lines),
+            text,
             parse_mode="HTML",
+            reply_markup=keyboard,
         )
         return
 
