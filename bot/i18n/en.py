@@ -20,6 +20,8 @@ TEXTS = {
     "access_denied": "🚫 You are not allowed to use this bot.",
     "queue_full": "🚫 Your limit in the common queue is reached. Please try again in <b>{reset_in}</b>.",
     "reading_info": "🔍 Reading audiobook information…",
+    "link_received_loading_info": "✅ Link received\n🔍 Loading book information…",
+    "download_started": "⬇️ Starting download…",
     "metadata_ready": "📚 <b>{title}</b>\n{author}",
     "metadata_ready_details": (
         "📚 <b>{title}</b>\n"

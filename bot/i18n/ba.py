@@ -20,6 +20,8 @@ TEXTS = {
     "access_denied": "🚫 Һеҙгә был ботты ҡулланырға рөхсәт бирелмәй.",
     "queue_full": "🚫 Уме общә сират лимитығыҙ тулған. <b>{reset_in}</b> һуң ҡабатлап ҡарағыҙ.",
     "reading_info": "🔍 Китап тураһында мәғлүмәт алыу…",
+    "link_received_loading_info": "✅ Һылтанма алынды\n🔍 Китап тураһында мәғлүмәт йөкләйем…",
+    "download_started": "⬇️ Күсереп алыу башлана…",
     "metadata_ready": "📚 <b>{title}</b>\n{author}",
     "metadata_ready_details": (
         "📚 <b>{title}</b>\n"

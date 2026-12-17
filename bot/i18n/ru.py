@@ -20,6 +20,8 @@ TEXTS = {
     "access_denied": "🚫 Вам запрещено использовать этого бота.",
     "queue_full": "🚫 Ваш лимит в общей очереди исчерпан. Попробуйте через <b>{reset_in}</b>.",
     "reading_info": "🔍 Получаю информацию о книге…",
+    "link_received_loading_info": "✅ Ссылка получена\n🔍 Загружаю информацию о книге…",
+    "download_started": "⬇️ Начинаю скачивание…",
     "metadata_ready": "📚 <b>{title}</b>\n{author}",
     "metadata_ready_details": (
         "📚 <b>{title}</b>\n"

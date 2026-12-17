@@ -156,16 +156,75 @@ async def _download_worker_loop(
                         )
                 progress_text = text
 
-        if progress_message_id is not None:
-            progress_text = ""
-            await edit_progress(tr_user(user_id, "reading_info"))
-        else:
+        async def replace_queue_with_download_started() -> None:
+            nonlocal progress_message_id, progress_text
+
+            recipients = [(user_id, progress_message_id)]
+            seen_recipients = {int(user_id)}
+            for subscriber in database.get_job_subscribers(job_id):
+                subscriber_user_id = int(subscriber["user_id"])
+                if subscriber_user_id in seen_recipients:
+                    continue
+                seen_recipients.add(subscriber_user_id)
+                recipients.append(
+                    (
+                        subscriber_user_id,
+                        subscriber["progress_message_id"],
+                    )
+                )
+
+            for recipient_user_id, queue_message_id in recipients:
+                if queue_message_id is not None:
+                    try:
+                        await bot.delete_message(
+                            chat_id=recipient_user_id,
+                            message_id=int(queue_message_id),
+                        )
+                    except TelegramBadRequest:
+                        pass
+
+                start_text = tr_user(
+                    recipient_user_id,
+                    "download_started",
+                )
+                try:
+                    replacement = await bot.send_message(
+                        chat_id=recipient_user_id,
+                        text=start_text,
+                    )
+                except TelegramBadRequest as exc:
+                    logger.warning(
+                        "[worker] download start message create failed "
+                        "job_id={} user_id={} error={}",
+                        job_id,
+                        recipient_user_id,
+                        exc,
+                    )
+                    continue
+
+                if recipient_user_id == user_id:
+                    progress_message_id = replacement.message_id
+                    progress_text = start_text
+                    database.set_progress_message_id(
+                        job_id,
+                        replacement.message_id,
+                    )
+                else:
+                    database.set_job_subscriber_progress_message_id(
+                        job_id,
+                        recipient_user_id,
+                        replacement.message_id,
+                    )
+
+        await replace_queue_with_download_started()
+        if progress_message_id is None:
             try:
                 progress_message = await bot.send_message(
                     chat_id=user_id,
-                    text=progress_text,
+                    text=tr_user(user_id, "download_started"),
                 )
                 progress_message_id = progress_message.message_id
+                progress_text = tr_user(user_id, "download_started")
                 database.set_progress_message_id(job_id, progress_message_id)
             except TelegramBadRequest as exc:
                 logger.warning(

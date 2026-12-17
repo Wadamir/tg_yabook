@@ -324,6 +324,13 @@ async def handle_text(message: Message) -> None:
     initial_progress = await message.answer(
         tr_user(user_id, "reading_info")
     )
+    try:
+        await initial_progress.edit_text(
+            tr_user(user_id, "link_received_loading_info"),
+            parse_mode="HTML",
+        )
+    except Exception:
+        pass
 
     if source_kind == "audiobooks":
         audiobooks_available, audiobooks_status, audiobooks_final = await check_audio_url(candidate_url)
