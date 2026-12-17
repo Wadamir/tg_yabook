@@ -660,21 +660,38 @@ class Database:
         ).fetchone()
 
     def reset_queue(self) -> int:
-        now = time.time()
-        cursor = self.connection.execute(
-            """
-            UPDATE download_jobs
-            SET status = 'failed',
-                started_at = NULL,
-                completed_at = COALESCE(completed_at, ?),
-                error = 'Cancelled by administrator'
-            WHERE status = 'queued'
-              AND remote_task_id IS NULL
-            """,
-            (now,),
-        )
-        self.connection.commit()
-        return cursor.rowcount
+        with self._lock:
+            now = time.time()
+            rows = self.connection.execute(
+                """
+                SELECT id, available_at
+                FROM download_jobs
+                WHERE status = 'queued'
+                ORDER BY created_at, id
+                """
+            ).fetchall()
+            if not rows:
+                return 0
+
+            first_available_at = float(rows[0]["available_at"])
+            first_target = now + 120
+            shift_seconds = first_target - first_available_at
+
+            for row in rows:
+                rescheduled_at = max(
+                    first_target,
+                    float(row["available_at"]) + shift_seconds,
+                )
+                self.connection.execute(
+                    """
+                    UPDATE download_jobs
+                    SET available_at = ?
+                    WHERE id = ? AND status = 'queued'
+                    """,
+                    (rescheduled_at, int(row["id"])),
+                )
+            self.connection.commit()
+            return len(rows)
 
     def reset_all_limits(self) -> None:
         with self._lock:
