@@ -14,6 +14,15 @@ def _library_type(user_id: int, content_type: object) -> str:
     return tr_user(user_id, key)
 
 
+def _library_icon(content_type: object) -> str:
+    value = str(content_type or "").strip().lower()
+    if value == "audiobook":
+        return "🎧"
+    if value == "comicbook":
+        return "📚"
+    return "📖"
+
+
 def build_library_page(
     user_id: int,
     payload: dict,
@@ -32,7 +41,11 @@ def build_library_page(
             None,
         )
 
-    rows = [tr_user(user_id, "library_table_header")]
+    page = offset // LIBRARY_PAGE_SIZE + 1
+    pages = max(1, (total + LIBRARY_PAGE_SIZE - 1) // LIBRARY_PAGE_SIZE)
+    lines = [
+        f"{title} ({tr_user(user_id, 'library_page', page=page, pages=pages)})\n"
+    ]
     for page_index, item in enumerate(items, start=1):
         if not isinstance(item, dict):
             continue
@@ -43,17 +56,17 @@ def build_library_page(
             author = ", ".join(str(author) for author in authors)
         else:
             author = str(item.get("author") or "—").strip() or "—"
-        content_type = _library_type(user_id, item.get("content_type"))
+        content_type_value = item.get("content_type")
+        content_type = _library_type(user_id, content_type_value)
+        icon = _library_icon(content_type_value)
         year = item.get("original_year")
-        year_text = str(year) if isinstance(year, int) else "—"
-        rows.append(
-            f"{number}. {escape(name[:48])} | "
-            f"{escape(author[:32])} | "
-            f"{escape(content_type)} | "
-            f"{escape(year_text)}"
+        year_text = f" ({year})" if isinstance(year, int) else ""
+        lines.append(
+            f"<b>{number}. {escape(name)}</b>\n"
+            f"👤 {escape(author)} • {icon} {escape(content_type)}{escape(year_text)}"
         )
 
-    text = f"{title}\n<pre>{chr(10).join(rows)}</pre>"
+    text = "\n\n".join(lines)
     keyboard_rows: list[list[InlineKeyboardButton]] = []
 
     pagination: list[InlineKeyboardButton] = []
@@ -74,23 +87,20 @@ def build_library_page(
     if pagination:
         keyboard_rows.append(pagination)
 
-    number_row: list[InlineKeyboardButton] = []
     for page_index, item in enumerate(items, start=1):
         if not isinstance(item, dict):
             continue
         object_id = str(item.get("object_id") or "").strip()
         if not object_id:
             continue
-        number_row.append(
+        number = offset + page_index
+        name = str(item.get("title") or "—").strip() or "—"
+        short_title = name[:28] + "…" if len(name) > 28 else name
+        keyboard_rows.append([
             InlineKeyboardButton(
-                text=str(offset + page_index),
+                text=f"{_library_icon(item.get('content_type'))} {number}. {short_title}",
                 callback_data=f"library_link:{object_id}",
             )
-        )
-        if len(number_row) == 5:
-            keyboard_rows.append(number_row)
-            number_row = []
-    if number_row:
-        keyboard_rows.append(number_row)
+        ])
 
     return text, InlineKeyboardMarkup(inline_keyboard=keyboard_rows) if keyboard_rows else None
