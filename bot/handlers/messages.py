@@ -269,7 +269,27 @@ async def handle_text(message: Message) -> None:
                     minutes=minutes,
                 )
             else:
-                eta_text = format_duration(language, eta_seconds, tr_user)
+                hours, remainder = divmod(eta_seconds, 3600)
+                minutes = remainder // 60
+                if hours == 0:
+                    eta_text = tr_user(
+                        user_id,
+                        "queue_eta_minutes",
+                        minutes=minutes,
+                    )
+                elif minutes == 0:
+                    eta_text = tr_user(
+                        user_id,
+                        "queue_eta_hours",
+                        hours=hours,
+                    )
+                else:
+                    eta_text = tr_user(
+                        user_id,
+                        "queue_eta_hours_minutes",
+                        hours=hours,
+                        minutes=minutes,
+                    )
             text_answer += tr_user(
                 user_id,
                 "queue_eta_line",
