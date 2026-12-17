@@ -51,7 +51,6 @@ async def library_page(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    await callback.answer()
     try:
         payload = await yabooks_client.get_library(limit=5, offset=offset)
     except YabooksApiError as exc:
@@ -66,6 +65,7 @@ async def library_page(callback: CallbackQuery) -> None:
             show_alert=True,
         )
         return
+    await callback.answer()
     text, keyboard = build_library_page(callback.from_user.id, payload, offset)
     if callback.message is not None:
         accessible_message = cast(Message, callback.message)
@@ -107,7 +107,6 @@ async def library_card(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    await callback.answer()
     try:
         payload = await yabooks_client.get_library(limit=5, offset=offset)
     except YabooksApiError as exc:
@@ -139,6 +138,7 @@ async def library_card(callback: CallbackQuery) -> None:
             show_alert=True,
         )
         return
+    await callback.answer()
 
     cover_url, caption, description_text, keyboard = build_library_card(
         callback.from_user.id,
