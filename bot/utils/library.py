@@ -263,7 +263,11 @@ def _truncate_library_description(
         high = len(description)
         while low <= high:
             cut = (low + high) // 2
-            candidate = f"{escape(description[:cut].rstrip())}{ellipsis}"
+            candidate_text = description[:cut].rstrip()
+            last_space = candidate_text.rfind(" ")
+            if last_space > 0:
+                candidate_text = candidate_text[:last_space].rstrip()
+            candidate = f"{escape(candidate_text)}{ellipsis}"
             if len(candidate) <= available_length:
                 truncated_description = candidate
                 low = cut + 1
