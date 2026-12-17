@@ -2,7 +2,7 @@ import asyncio
 import time
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from loguru import logger
 
 from bot.config.settings import settings
@@ -418,6 +418,7 @@ async def _download_worker_loop(
                     )
                     asyncio.run_coroutine_threadsafe(edit_progress(text), loop)
 
+        download_completed = False
         try:
             language = database.get_user_language(user_id) or "en"
             download_result = await yabooks_client.download_book(
@@ -436,6 +437,12 @@ async def _download_worker_loop(
                 metadata_callback=metadata_progress,
                 event_callback=downloader_event,
             )
+            download_url = download_result.download_url
+            if not download_url:
+                raise YabooksApiError(
+                    "Downloader completed without a usable download link.",
+                    error_code="result_missing",
+                )
             if not database.mark_completed(
                 int(job["id"]),
                 None,
@@ -447,6 +454,7 @@ async def _download_worker_loop(
                 progress_updates_enabled = False
                 heartbeat_task.cancel()
                 return
+            download_completed = True
             progress_updates_enabled = False
             progress_code = download_result.progress_code
             if progress_code in {
@@ -463,12 +471,6 @@ async def _download_worker_loop(
                 job["user_id"],
             )
 
-            download_url = download_result.download_url
-            if not download_url:
-                raise YabooksApiError(
-                    "Downloader completed without a usable download link.",
-                    error_code="result_missing",
-                )
             database.set_job_metadata(
                 job_id,
                 title=download_result.title,
@@ -509,16 +511,28 @@ async def _download_worker_loop(
                         chat_id=int(job["user_id"]),
                         message_id=int(progress_message_id),
                     )
-                except TelegramBadRequest:
-                    pass
+                except TelegramAPIError as exc:
+                    logger.warning(
+                        "[worker] could not delete owner progress message "
+                        "job_id={} user_id={} error={}",
+                        job["id"],
+                        job["user_id"],
+                        exc,
+                    )
                 try:
                     await bot.send_message(
                         chat_id=int(job["user_id"]),
                         text=final_text,
                         disable_web_page_preview=True,
                     )
-                except TelegramBadRequest:
-                    pass
+                except TelegramAPIError as exc:
+                    logger.warning(
+                        "[worker] could not deliver link to owner "
+                        "job_id={} user_id={} error={}",
+                        job["id"],
+                        job["user_id"],
+                        exc,
+                    )
                 for subscriber in database.get_job_subscribers(job_id):
                     subscriber_user_id = int(subscriber["user_id"])
                     subscriber_message_id = subscriber["progress_message_id"]
@@ -530,16 +544,33 @@ async def _download_worker_loop(
                                 chat_id=subscriber_user_id,
                                 message_id=int(subscriber_message_id),
                             )
-                    except TelegramBadRequest:
-                        pass
+                    except TelegramAPIError as exc:
+                        logger.warning(
+                            "[worker] could not delete subscriber progress message "
+                            "job_id={} user_id={} error={}",
+                            job["id"],
+                            subscriber_user_id,
+                            exc,
+                        )
                     try:
                         await bot.send_message(
                             chat_id=subscriber_user_id,
-                            text=final_text,
+                            text=tr_user(
+                                subscriber_user_id,
+                                "download_link_ready",
+                                url=download_url,
+                                book_label=book_label,
+                            ),
                             disable_web_page_preview=True,
                         )
-                    except TelegramBadRequest:
-                        pass
+                    except TelegramAPIError as exc:
+                        logger.warning(
+                            "[worker] could not deliver link to subscriber "
+                            "job_id={} user_id={} error={}",
+                            job["id"],
+                            subscriber_user_id,
+                            exc,
+                        )
                 logger.info(
                     "[timing] stage=telegram_delivery "
                     "duration_ms={:.0f} job_id={} user_id={} method=download_link result=success",
@@ -548,11 +579,20 @@ async def _download_worker_loop(
                     job["user_id"],
                 )
             else:
-                await bot.send_message(
-                    chat_id=int(job["user_id"]),
-                    text=final_text,
-                    disable_web_page_preview=True,
-                )
+                try:
+                    await bot.send_message(
+                        chat_id=int(job["user_id"]),
+                        text=final_text,
+                        disable_web_page_preview=True,
+                    )
+                except TelegramAPIError as exc:
+                    logger.warning(
+                        "[worker] could not deliver link to owner "
+                        "job_id={} user_id={} error={}",
+                        job["id"],
+                        job["user_id"],
+                        exc,
+                    )
             logger.info(
                 "[worker] download link delivered job_id={} user_id={}",
                 job["id"],
@@ -572,6 +612,17 @@ async def _download_worker_loop(
             )
         except Exception as exc:
             progress_updates_enabled = False
+            if download_completed:
+                logger.warning(
+                    "[worker] post-completion delivery error ignored "
+                    "job_id={} user_id={} error={}",
+                    job["id"],
+                    job["user_id"],
+                    exc,
+                )
+                heartbeat_task.cancel()
+                await asyncio.gather(heartbeat_task, return_exceptions=True)
+                return
             downloader_error_code = exc.error_code if isinstance(exc, YabooksApiError) else "unexpected_error"
             logger.exception(
                 "[worker] job failed job_id={} user_id={} error_code={} error={}",
@@ -596,20 +647,41 @@ async def _download_worker_loop(
                             chat_id=int(job["user_id"]),
                             message_id=int(progress_message_id),
                         )
-                    except TelegramBadRequest:
-                        pass
+                    except TelegramAPIError as exc:
+                        logger.warning(
+                            "[worker] could not delete owner failure progress "
+                            "job_id={} user_id={} error={}",
+                            job["id"],
+                            job["user_id"],
+                            exc,
+                        )
                     try:
                         await bot.send_message(
                             chat_id=int(job["user_id"]),
                             text=failed_text,
                         )
-                    except TelegramBadRequest:
-                        pass
+                    except TelegramAPIError as exc:
+                        logger.warning(
+                            "[worker] could not deliver failure to owner "
+                            "job_id={} user_id={} error={}",
+                            job["id"],
+                            job["user_id"],
+                            exc,
+                        )
                 else:
-                    await bot.send_message(
-                        chat_id=int(job["user_id"]),
-                        text=failed_text,
-                    )
+                    try:
+                        await bot.send_message(
+                            chat_id=int(job["user_id"]),
+                            text=failed_text,
+                        )
+                    except TelegramAPIError as exc:
+                        logger.warning(
+                            "[worker] could not deliver failure to owner "
+                            "job_id={} user_id={} error={}",
+                            job["id"],
+                            job["user_id"],
+                            exc,
+                        )
                 for subscriber in database.get_job_subscribers(job_id):
                     subscriber_user_id = int(subscriber["user_id"])
                     subscriber_message_id = subscriber["progress_message_id"]
@@ -621,15 +693,27 @@ async def _download_worker_loop(
                                 chat_id=subscriber_user_id,
                                 message_id=int(subscriber_message_id),
                             )
-                        except TelegramBadRequest:
-                            pass
+                        except TelegramAPIError as exc:
+                            logger.warning(
+                                "[worker] could not delete subscriber failure progress "
+                                "job_id={} user_id={} error={}",
+                                job["id"],
+                                subscriber_user_id,
+                                exc,
+                            )
                     try:
                         await bot.send_message(
                             chat_id=subscriber_user_id,
                             text=failed_text,
                         )
-                    except TelegramBadRequest:
-                        pass
+                    except TelegramAPIError as exc:
+                        logger.warning(
+                            "[worker] could not deliver failure to subscriber "
+                            "job_id={} user_id={} error={}",
+                            job["id"],
+                            subscriber_user_id,
+                            exc,
+                        )
             except Exception:
                 logger.exception("Could not notify user {}", job["user_id"])
             logger.info(
