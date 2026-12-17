@@ -43,7 +43,6 @@ router = Router(name="messages")
 URL_PATTERN = re.compile(r"https?://[^\s]+")
 database: Database | None = None
 yabooks_client: YabooksApiClient | None = None
-admin_modes: set[int] = set()
 
 
 def configure_database(db: Database, client: YabooksApiClient) -> None:
@@ -115,14 +114,12 @@ async def handle_text(message: Message) -> None:
     text = (message.text or "").strip()
 
     if is_admin(user_id) and text == admin_mode_text:
-        admin_modes.add(user_id)
         await message.answer(
             tr_user(user_id, "admin_mode_enabled"),
             reply_markup=main_keyboard(user_id, admin_mode=True),
         )
         return
     if is_admin(user_id) and text == user_mode_text:
-        admin_modes.discard(user_id)
         await message.answer(
             tr_user(user_id, "user_mode_enabled"),
             reply_markup=main_keyboard(user_id),
@@ -541,19 +538,11 @@ async def handle_text(message: Message) -> None:
             selected_parameter[1],
         )
 
-    now = time.time()
-    last_download_started_at = database.get_last_download_started_at(user_id)
-    if last_download_started_at is None:
-        available_at = now
-    else:
-        interval = random.randint(
-            max(3600, settings.download_interval_min_seconds),
-            max(
-                max(3600, settings.download_interval_min_seconds),
-                settings.download_interval_max_seconds,
-            ),
-        )
-        available_at = max(now, last_download_started_at + interval)
+    available_at = database.get_next_available_at(
+        user_id,
+        settings.download_interval_min_seconds,
+        settings.download_interval_max_seconds,
+    )
 
     job_id = database.create_job_if_allowed(
         user_id,

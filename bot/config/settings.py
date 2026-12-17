@@ -3,8 +3,6 @@ from pydantic import model_validator
 
 class Settings(BaseSettings):
     bot_token: str
-    yabook_dir: str = "/opt/yabook"
-    yabook_books_dir_name: str = "MyBooks"
     download_timeout: int = 3600
     allowed_user_ids: str = ""
     daily_download_limit: int = 3

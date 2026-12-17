@@ -99,15 +99,8 @@ TEXTS = {
     "admin_mode_enabled": "🛠 Режим администратора включён.",
     "user_mode_enabled": "👤 Пользовательский режим включён.",
     "main_keyboard_ready": "Меню обновлено.",
-    "files_empty": "Файлы .m4b не найдены.",
-    "file_link": "Открыть ссылку",
-    "files_table_header": "Файл - Дата создания",
-    "file_delete_disk": "Удалить с диска",
-    "file_delete_confirm": "Удалить этот файл?",
-    "file_delete_confirm_yes": "Да, удалить",
-    "file_deleted": "Файл удалён.",
-    "file_delete_cancel": "Удаление отменено.",
-    "file_rename_hint": "Используйте /rename <encoded-path> <new-slug>.",
+    "payment_invalid_invoice": "Неверный счёт или сумма.",
+    "payment_rejected": "Оплата отклонена: неверный счёт.",
     "admin_stats": (
         "📊 <b>Состояние системы</b>\n\n"
         "👥 Пользователи: <b>{users}</b>\n"

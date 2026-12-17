@@ -99,15 +99,8 @@ TEXTS = {
     "admin_mode_enabled": "🛠 Administrator mode enabled.",
     "user_mode_enabled": "👤 User mode enabled.",
     "main_keyboard_ready": "Menu updated.",
-    "files_empty": "No .m4b files found.",
-    "file_link": "Open download link",
-    "files_table_header": "File - Created",
-    "file_delete_disk": "Delete from disk",
-    "file_delete_confirm": "Delete this file?",
-    "file_delete_confirm_yes": "Yes, delete",
-    "file_deleted": "File deleted.",
-    "file_delete_cancel": "Deletion cancelled.",
-    "file_rename_hint": "Use /rename <encoded-path> <new-slug>.",
+    "payment_invalid_invoice": "Invalid invoice payload or amount.",
+    "payment_rejected": "Payment rejected: invalid invoice.",
     "admin_stats": (
         "📊 <b>System status</b>\n\n"
         "👥 Users: <b>{users}</b>\n"

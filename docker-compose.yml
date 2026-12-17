@@ -7,7 +7,6 @@ services:
     environment:
       YABOOK_API_URL: ${YABOOK_API_URL:-http://yabooks:8000}
     volumes:
-      - /opt/yabook:/opt/yabook
       - ./storage:/app/storage
     restart: unless-stopped
     mem_limit: 512m

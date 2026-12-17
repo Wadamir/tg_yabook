@@ -31,7 +31,7 @@ class YabooksApiClient:
                     json={
                         "url": url,
                         "min_bitrate": True,
-                        "lang": language if language in {"ru", "en"} else "en",
+                        "lang": "ru" if language == "ru" else "en",
                     },
                 ) as response:
                     payload = await self._json_response(response)

@@ -1,8 +1,6 @@
 from aiogram import F, Router
 from aiogram.types import (
     CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
     LabeledPrice,
     Message,
     PreCheckoutQuery,
@@ -17,7 +15,6 @@ from bot.i18n.helpers import tr_user
 from bot.i18n.service import is_supported_lang
 from bot.keyboards.main import main_keyboard
 from bot.utils.access import is_admin_user, is_allowed_user
-from bot.utils.files import delete_m4b_file, list_m4b_files
 from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
 from bot.utils.library import (
     build_library_card,
@@ -28,17 +25,6 @@ from bot.utils.library import (
 router = Router(name="callbacks")
 database: Database | None = None
 yabooks_client: YabooksApiClient | None = None
-
-
-def _file_at_callback_index(data: str) -> dict | None:
-    try:
-        index = int((data or "").split(":", 1)[1])
-    except (IndexError, ValueError):
-        return None
-    files = list_m4b_files(limit=20)
-    if index < 1 or index > len(files):
-        return None
-    return files[index - 1]
 
 
 def configure_callbacks(db: Database, client: YabooksApiClient) -> None:
@@ -278,6 +264,16 @@ async def download_normal(callback: CallbackQuery) -> None:
             await callback.answer(tr_user(user_id, "already_inflight"), show_alert=True)
         else:
             await callback.answer(tr_user(user_id, "already_inflight"))
+            if callback.message is not None:
+                accessible_message = cast(Message, callback.message)
+                progress_message = await accessible_message.answer(
+                    tr_user(user_id, "reading_info"),
+                )
+                database.add_job_subscriber(
+                    int(inflight["id"]),
+                    user_id,
+                    progress_message.message_id,
+                )
         return
 
     recent_jobs = database.count_recent_jobs(user_id, 86400)
@@ -285,15 +281,11 @@ async def download_normal(callback: CallbackQuery) -> None:
         await callback.answer(tr_user(user_id, "queue_full"), show_alert=True)
         return
 
-    now = time.time()
-    last_download_started_at = database.get_last_download_started_at(user_id)
-    available_at = now
-    if last_download_started_at is not None:
-        interval = max(
-            3600,
-            int(settings.download_interval_min_seconds),
-        )
-        available_at = max(now, last_download_started_at + interval)
+    available_at = database.get_next_available_at(
+        user_id,
+        settings.download_interval_min_seconds,
+        settings.download_interval_max_seconds,
+    )
 
     job_id = database.create_job_if_allowed(
         user_id,
@@ -396,92 +388,13 @@ async def donate(callback: CallbackQuery) -> None:
     )
 
 
-@router.callback_query(F.data.startswith("file_rename_hint:"))
-async def file_rename_hint(callback: CallbackQuery) -> None:
-    if not is_admin_user(callback.from_user.id):
-        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
-        return
-    await callback.answer(
-        tr_user(callback.from_user.id, "file_rename_hint"),
-        show_alert=True,
-    )
-
-
-@router.callback_query(F.data.startswith("file_delete_request:"))
-async def file_delete_request(callback: CallbackQuery) -> None:
-    if not is_admin_user(callback.from_user.id):
-        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
-        return
-    await callback.answer()
-    file_index = (callback.data or "").split(":", 1)[1]
-    if _file_at_callback_index(callback.data or "") is None:
-        await callback.answer("File is no longer available.", show_alert=True)
-        return
-    if callback.message:
-        accessible_message = cast(Message, callback.message)
-        await accessible_message.edit_text(
-            tr_user(callback.from_user.id, "file_delete_confirm"),
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text=tr_user(
-                                callback.from_user.id,
-                                "file_delete_confirm_yes",
-                            ),
-                            callback_data=f"file_delete_confirm:{file_index}",
-                        ),
-                        InlineKeyboardButton(
-                            text="Cancel",
-                            callback_data=f"file_delete_cancel:{file_index}",
-                        ),
-                    ]
-                ]
-            ),
-        )
-
-
-@router.callback_query(F.data.startswith("file_delete_confirm:"))
-async def file_delete_confirm(callback: CallbackQuery) -> None:
-    if not is_admin_user(callback.from_user.id):
-        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
-        return
-    await callback.answer()
-    file_item = _file_at_callback_index(callback.data or "")
-    if file_item is None:
-        await callback.answer("File is no longer available.", show_alert=True)
-        return
-    relative_path = str(file_item["relative_path"])
-    try:
-        delete_m4b_file(relative_path)
-    except Exception as exc:
-        logger.exception("Failed to delete file {}: {}", relative_path, exc)
-        await callback.answer("Could not delete file.", show_alert=True)
-        return
-    if callback.message:
-        accessible_message = cast(Message, callback.message)
-        await accessible_message.edit_text(
-            tr_user(callback.from_user.id, "file_deleted")
-        )
-
-
-@router.callback_query(F.data.startswith("file_delete_cancel:"))
-async def file_delete_cancel(callback: CallbackQuery) -> None:
-    if not is_admin_user(callback.from_user.id):
-        await callback.answer(tr_user(callback.from_user.id, "access_denied"))
-        return
-    await callback.answer(tr_user(callback.from_user.id, "file_delete_cancel"))
-    if callback.message:
-        accessible_message = cast(Message, callback.message)
-        await accessible_message.edit_text(
-            tr_user(callback.from_user.id, "file_delete_cancel")
-        )
-
-
 @router.pre_checkout_query()
 async def pre_checkout(query: PreCheckoutQuery) -> None:
     if not is_allowed_user(query.from_user.id):
-        await query.answer(ok=False, error_message="Access denied.")
+        await query.answer(
+            ok=False,
+            error_message=tr_user(query.from_user.id, "access_denied"),
+        )
         return
     logger.info(
         "[telegram-payment] pre-checkout user_id={} payload={} amount={} currency={}",
@@ -494,7 +407,11 @@ async def pre_checkout(query: PreCheckoutQuery) -> None:
     valid = expected is not None and query.currency == "XTR" and query.total_amount == expected
     await query.answer(
         ok=valid,
-        error_message="Invalid invoice payload or amount" if not valid else None,
+        error_message=(
+            tr_user(query.from_user.id, "payment_invalid_invoice")
+            if not valid
+            else None
+        ),
     )
 
 
@@ -517,7 +434,7 @@ async def successful_payment(message: Message) -> None:
         or payment.currency != "XTR"
         or payment.total_amount != expected
     ):
-        await message.answer("Payment rejected: invalid invoice.")
+        await message.answer(tr_user(message.from_user.id, "payment_rejected"))
         return
 
     if database is not None:

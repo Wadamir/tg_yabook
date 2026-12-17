@@ -8,7 +8,6 @@ services:
       YABOOK_API_URL: ${YABOOK_API_URL:-http://yabooks:8000}
     volumes:
       - .:/app
-      - /opt/yabook:/opt/yabook
       - ./storage:/app/storage
     command: python -m bot.main
     mem_limit: 512m
