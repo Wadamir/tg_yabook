@@ -1,6 +1,7 @@
 import os
 import shutil
 import time
+from html import escape
 from pathlib import Path
 
 import psutil
@@ -36,16 +37,21 @@ def build_users_stats_text(database: Database, language: str = "en") -> str:
         names = " ".join(
             value
             for value in (
-                row["first_name"],
-                row["last_name"],
+                str(row["first_name"] or "").strip(),
+                str(row["last_name"] or "").strip(),
             )
             if value
         ).strip()
-        username = f"@{row['username']}" if row["username"] else ""
+        username = (
+            f"@{str(row['username']).strip()}"
+            if row["username"]
+            else ""
+        )
         identity = names or username
-        fallback = f"<code>{row['user_id']}</code>"
+        fallback = f"<code>{escape(str(row['user_id']))}</code>"
+        escaped_identity = escape(identity)
         top_lines.append(
-            f"• {identity or fallback}: "
+            f"• {escaped_identity or fallback}: "
             f"{get_text(language, 'top_user_jobs', count=row['jobs'])}"
         )
     top_text = "\n".join(top_lines) or "—"
@@ -109,6 +115,6 @@ def build_system_info_text(language: str = "en") -> str:
         memory=memory.percent,
         rss=bot_memory,
         disk=disk_percent,
-        disk_path=disk_path,
-        environment=settings.app_env,
+        disk_path=escape(disk_path),
+        environment=escape(settings.app_env),
     )

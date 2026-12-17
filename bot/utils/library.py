@@ -255,8 +255,8 @@ def build_library_download_text(
     return tr_user(
         user_id,
         "download_link_ready",
-        url=download_url,
-        book_label=book_label,
+        url=escape(download_url),
+        book_label=escape(book_label),
     )
 
 
