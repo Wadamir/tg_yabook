@@ -281,6 +281,11 @@ async def download_normal(callback: CallbackQuery) -> None:
         return
 
     normal_url = f"https://books.yandex.ru/books/{slug}"
+    recent_jobs = database.count_recent_jobs(user_id, 86400)
+    if recent_jobs >= settings.daily_download_limit:
+        await callback.answer(tr_user(user_id, "queue_full"), show_alert=True)
+        return
+
     inflight = database.find_inflight_job_by_slug(slug)
     if inflight is not None:
         if int(inflight["user_id"]) == user_id:
@@ -297,11 +302,6 @@ async def download_normal(callback: CallbackQuery) -> None:
                     user_id,
                     progress_message.message_id,
                 )
-        return
-
-    recent_jobs = database.count_recent_jobs(user_id, 86400)
-    if recent_jobs >= settings.daily_download_limit:
-        await callback.answer(tr_user(user_id, "queue_full"), show_alert=True)
         return
 
     available_at = database.get_next_available_at(

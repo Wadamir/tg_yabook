@@ -43,6 +43,8 @@ router = Router(name="messages")
 URL_PATTERN = re.compile(r"https?://[^\s]+")
 database: Database | None = None
 yabooks_client: YabooksApiClient | None = None
+link_request_times: dict[int, float] = {}
+LINK_REQUEST_COOLDOWN_SECONDS = 2.0
 
 
 def configure_database(db: Database, client: YabooksApiClient) -> None:
@@ -332,6 +334,28 @@ async def handle_text(message: Message) -> None:
     if database is None:
         await message.answer(tr_user(user_id, "failed_download"))
         return
+
+    recent_jobs = database.count_recent_jobs(user_id, 86400)
+    if recent_jobs >= settings.daily_download_limit:
+        logger.warning(
+            "[queue-limit] early user_id={} daily_limit={} recent_jobs={}",
+            user_id,
+            settings.daily_download_limit,
+            recent_jobs,
+        )
+        limit_text = send_queue_full_message(database, user_id)
+        await message.answer(limit_text, parse_mode="HTML")
+        return
+
+    now_request = time.time()
+    previous_request = link_request_times.get(user_id)
+    if (
+        previous_request is not None
+        and now_request - previous_request < LINK_REQUEST_COOLDOWN_SECONDS
+    ):
+        await message.answer(tr_user(user_id, "warning_patient"))
+        return
+    link_request_times[user_id] = now_request
 
     user_id = message.from_user.id
     canonical_url = canonicalize_yandex_url(url)

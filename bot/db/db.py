@@ -286,7 +286,6 @@ class Database:
             FROM download_jobs
             WHERE user_id = ?
                 AND created_at >= ?
-                AND status IN ('queued', 'processing', 'completed')
             """,
             (user_id, cutoff),
         ).fetchone()
@@ -316,7 +315,6 @@ class Database:
                 FROM download_jobs
                 WHERE user_id = ?
                   AND created_at >= ?
-                  AND status IN ('queued', 'processing', 'completed')
                 """,
                 (user_id, cutoff),
             ).fetchone()
@@ -361,7 +359,6 @@ class Database:
             FROM download_jobs
             WHERE user_id = ?
               AND created_at >= ?
-              AND status IN ('queued', 'processing', 'completed')
             """,
             (user_id, cutoff),
         ).fetchone()
