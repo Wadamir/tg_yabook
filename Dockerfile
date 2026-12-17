@@ -26,8 +26,11 @@ RUN pip install --no-cache-dir /wheels/* \
 
 COPY . .
 
-RUN mkdir -p /app/storage && chown -R app:app /app
+RUN mkdir -p /app/storage \
+    && chown -R app:app /app/storage
 
-USER app
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["python", "-m", "bot.main"]
