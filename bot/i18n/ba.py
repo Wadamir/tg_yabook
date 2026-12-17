@@ -137,8 +137,8 @@ TEXTS = {
 
     "job_completed": "✅ Мәсьәләһеғыҙ уңышлы тамамланды.",
     "download_link_ready": (
-        "✅ Аудиокитап әҙер:\n{url}\n\n"
-        "🔗 Һылтанма күсереп алыу сервисы китапханаһына алып бара."
+        "✅ Китапты күсереп алыу һылтанмаһы"
+        "{book_label}:\n{url}"
     ),
     "duration_hours": "{hours} сәғ",
     "duration_minutes": "{minutes} минут",
@@ -260,7 +260,7 @@ START_MESSAGE = (
 )
 SEND_YANDEX_BOOKS_LINK = TEXTS["unsupported_platform"]
 DOWNLOAD_STARTED = TEXTS["queue"]
-DOWNLOAD_COMPLETE = "✅ Аудиокитап әҙер:\n{url}"
+DOWNLOAD_COMPLETE = "✅ Китапты күсереп алыу һылтанмаһы:\n{url}"
 DOWNLOAD_FAILED = TEXTS["failed_download"]
 ACCESS_DENIED = "🚫 Ботты ҡулланыу һиңә тыйылған."
 QUEUE_FULL = "🚫 Сират лимитыһығыҙ тулған. Һуңыраҡ ҡабатлап ҡарағыҙ."

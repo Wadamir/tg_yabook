@@ -137,8 +137,8 @@ TEXTS = {
 
     "job_completed": "✅ Your job has been completed successfully.",
     "download_link_ready": (
-        "✅ Your audiobook is ready:\n{url}\n\n"
-        "🔗 The link is served by the downloader library."
+        "✅ Download link for"
+        "{book_label}:\n{url}"
     ),
     "duration_hours": "{hours} h",
     "duration_minutes": "{minutes} min",
@@ -268,7 +268,7 @@ START_MESSAGE = (
 )
 SEND_YANDEX_BOOKS_LINK = TEXTS["unsupported_platform"]
 DOWNLOAD_STARTED = TEXTS["queue"]
-DOWNLOAD_COMPLETE = "✅ Your audiobook is ready:\n{url}"
+DOWNLOAD_COMPLETE = "✅ Download link for the book:\n{url}"
 DOWNLOAD_FAILED = TEXTS["failed_download"]
 ACCESS_DENIED = "🚫 You are not allowed to use this bot."
 QUEUE_FULL = (

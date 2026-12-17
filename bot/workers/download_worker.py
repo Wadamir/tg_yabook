@@ -486,10 +486,21 @@ async def _download_worker_loop(
                 reviews=download_result.reviews,
                 metadata=download_result.metadata,
             )
+            title = str(download_result.title or "").strip()
+            author = str(download_result.author or "").strip()
+            if author and title:
+                book_label = f" «{author} • {title}»"
+            elif title:
+                book_label = f" «{title}»"
+            elif author:
+                book_label = f" «{author}»"
+            else:
+                book_label = ""
             final_text = tr_user(
                 int(job["user_id"]),
                 "download_link_ready",
                 url=download_url,
+                book_label=book_label,
             )
             if progress_message_id is not None:
                 delivery_started = time.perf_counter()
