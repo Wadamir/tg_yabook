@@ -69,6 +69,7 @@ TEXTS = {
     "library_download": "Download",
     "library_back": "⬅️ Back to list",
     "library_description": "Short description",
+    "library_cover": "Cover",
     "library_card_not_found": "The book card is no longer available.",
     "library_link": "🔗 Download",
     "library_link_error": "❌ Could not get a download link.",

@@ -44,6 +44,7 @@ def build_library_card(
     offset: int,
 ) -> tuple[str, str, InlineKeyboardMarkup]:
     name = str(item.get("title") or "—").strip() or "—"
+    cover_url = _library_cover(item)
     author = _library_author(item)
     content_type_value = item.get("content_type")
     content_type = _library_type(user_id, content_type_value)
@@ -63,8 +64,14 @@ def build_library_card(
     if len(description) > 800:
         description = f"{description[:797].rstrip()}..."
 
+    cover_line = (
+        f'📷 <a href="{escape(cover_url)}">{escape(tr_user(user_id, "library_cover"))}</a>\n'
+        if cover_url
+        else ""
+    )
     caption = (
         f"<b>{escape(name)}</b>\n"
+        f"{cover_line}"
         f"👤 {escape(author)}\n"
         f"{_library_icon(content_type_value)} {escape(content_type)} • {escape(year_text)}\n\n"
         f"<b>{escape(tr_user(user_id, 'library_description'))}</b>\n"

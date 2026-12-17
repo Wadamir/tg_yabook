@@ -148,19 +148,12 @@ async def library_card(callback: CallbackQuery) -> None:
     )
     if callback.message is not None:
         accessible_message = cast(Message, callback.message)
-        if cover_url:
-            await accessible_message.answer_photo(
-                cover_url,
-                caption=caption,
-                parse_mode="HTML",
-                reply_markup=keyboard,
-            )
-        else:
-            await accessible_message.answer(
-                caption,
-                parse_mode="HTML",
-                reply_markup=keyboard,
-            )
+        await accessible_message.edit_text(
+            caption,
+            parse_mode="HTML",
+            reply_markup=keyboard,
+            disable_web_page_preview=not bool(cover_url),
+        )
 
 
 @router.callback_query(F.data.startswith("library_link:"))

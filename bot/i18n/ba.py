@@ -69,6 +69,7 @@ TEXTS = {
     "library_download": "Күсереп алырға",
     "library_back": "⬅️ Исемлеккә кире",
     "library_description": "Ҡысҡа тасуирлама",
+    "library_cover": "Тышлыҡ",
     "library_card_not_found": "Китап карточкаһы бөтөнөҫтән юҡ.",
     "library_link": "🔗 Күсереп алырға",
     "library_link_error": "❌ Күсереп алыу һылтанмаһын алыу мөмкин булманы.",
