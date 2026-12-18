@@ -178,6 +178,77 @@ async def library_card(callback: CallbackQuery) -> None:
             )
 
 
+@router.callback_query(F.data.startswith("library_delete:"))
+async def library_delete(callback: CallbackQuery) -> None:
+    user_id = callback.from_user.id
+    if not is_admin_user(user_id):
+        await callback.answer(tr_user(user_id, "access_denied"), show_alert=True)
+        return
+    if yabooks_client is None:
+        await callback.answer(tr_user(user_id, "internal_error"), show_alert=True)
+        return
+
+    parts = (callback.data or "").split(":", 2)
+    if len(parts) != 3:
+        await callback.answer()
+        return
+    try:
+        offset = int(parts[1])
+    except ValueError:
+        await callback.answer()
+        return
+    object_id = parts[2].strip()
+    if offset < 0 or not object_id:
+        await callback.answer()
+        return
+
+    try:
+        await yabooks_client.delete_library_item(object_id)
+    except YabooksApiError as exc:
+        logger.warning(
+            "[library] delete failed user_id={} object_id={} error={}",
+            user_id,
+            object_id,
+            exc,
+        )
+        await callback.answer(
+            tr_user(user_id, "library_delete_error"),
+            show_alert=True,
+        )
+        return
+
+    await callback.answer(tr_user(user_id, "library_deleted"))
+    try:
+        payload = await yabooks_client.get_library(limit=5, offset=offset)
+    except YabooksApiError as exc:
+        logger.warning(
+            "[library] page after delete failed user_id={} offset={} error={}",
+            user_id,
+            offset,
+            exc,
+        )
+        if callback.message is not None:
+            await cast(Message, callback.message).edit_reply_markup(reply_markup=None)
+        return
+
+    text, keyboard = build_library_page(user_id, payload, offset)
+    if callback.message is not None:
+        accessible_message = cast(Message, callback.message)
+        if getattr(accessible_message, "photo", None):
+            await accessible_message.delete()
+            await accessible_message.answer(
+                text,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
+        else:
+            await accessible_message.edit_text(
+                text,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
+
+
 @router.callback_query(F.data.startswith("library_link:"))
 async def library_link(callback: CallbackQuery) -> None:
     if not is_allowed_user(callback.from_user.id):

@@ -3,6 +3,7 @@ from html import escape
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.i18n.helpers import tr_user
+from bot.utils.access import is_admin_user
 from bot.utils.formatting import truncate_text_by_words
 
 LIBRARY_PAGE_SIZE = 5
@@ -387,14 +388,23 @@ def build_library_card(
             description,
             tr_user(user_id, "library_description"),
         )
+    object_id = str(item.get("object_id") or "").strip()
+    action_buttons = [
+        InlineKeyboardButton(
+            text=tr_user(user_id, "library_download"),
+            callback_data=f"library_link:{object_id}",
+        )
+    ]
+    if is_admin_user(user_id):
+        action_buttons.append(
+            InlineKeyboardButton(
+                text=tr_user(user_id, "library_delete"),
+                callback_data=f"library_delete:{offset}:{object_id}",
+            )
+        )
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=tr_user(user_id, "library_download"),
-                    callback_data=f"library_link:{str(item.get('object_id') or '').strip()}",
-                )
-            ],
+            action_buttons,
             [
                 InlineKeyboardButton(
                     text=tr_user(user_id, "library_back"),

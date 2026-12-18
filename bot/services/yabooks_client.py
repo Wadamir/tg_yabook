@@ -89,6 +89,27 @@ class YabooksApiClient:
         ) as response:
             return await self._json_response(response)
 
+    async def delete_library_item(self, object_id: str) -> dict[str, Any]:
+        try:
+            async with asyncio.timeout(30):
+                async with self.session.delete(
+                    f"{self.base_url}/library/{object_id}"
+                ) as response:
+                    if response.status >= 400:
+                        return await self._json_response(response)
+                    if response.status == 204:
+                        return {}
+                    try:
+                        payload = await response.json()
+                    except (aiohttp.ContentTypeError, json.JSONDecodeError):
+                        return {}
+                    return payload if isinstance(payload, dict) else {}
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            raise YabooksApiError(
+                "Could not delete an item from the YaBooks library.",
+                error_code="api_unavailable",
+            ) from exc
+
     async def download_book(
         self,
         url: str,

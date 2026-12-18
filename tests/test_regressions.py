@@ -8,6 +8,7 @@ from bot.i18n import helpers as i18n_helpers
 from bot.utils.library import (
     TELEGRAM_PHOTO_CAPTION_LIMIT,
     _truncate_library_description,
+    build_library_card,
 )
 
 
@@ -63,3 +64,34 @@ def test_admin_registration_notification_uses_admin_language():
     )
 
     assert "Новая заявка" in admin_text
+
+
+def test_library_card_shows_delete_button_for_admin_only():
+    class FakeDatabase:
+        def get_user_language(self, user_id: int) -> str:
+            return "ru"
+
+    i18n_helpers.configure_i18n(cast(Database, FakeDatabase()))
+    item = {"object_id": "book-1", "title": "Book"}
+
+    with patch("bot.utils.library.is_admin_user", return_value=True):
+        _, _, admin_keyboard = build_library_card(100, item, 0)
+
+    admin_action_texts = [
+        button.text
+        for row in admin_keyboard.inline_keyboard
+        for button in row
+    ]
+    assert "Скачать" in admin_action_texts
+    assert "Удалить" in admin_action_texts
+
+    with patch("bot.utils.library.is_admin_user", return_value=False):
+        _, _, user_keyboard = build_library_card(200, item, 0)
+
+    user_action_texts = [
+        button.text
+        for row in user_keyboard.inline_keyboard
+        for button in row
+    ]
+    assert "Скачать" in user_action_texts
+    assert "Удалить" not in user_action_texts
