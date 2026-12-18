@@ -77,6 +77,7 @@ TEXTS = {
     "library_cover": "Cover",
     "library_narrator": "Narrated by",
     "library_page_count": "Pages",
+    "library_genre": "Genre",
     "library_hours": "h",
     "library_minutes": "min",
     "library_card_not_found": "The book card is no longer available.",

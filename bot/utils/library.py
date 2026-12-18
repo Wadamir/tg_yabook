@@ -106,6 +106,35 @@ def _library_narrators(item: dict) -> str:
     return ""
 
 
+def _library_genres(item: dict) -> str:
+    genres = item.get("genres")
+    if isinstance(genres, list) and genres:
+        return ", ".join(
+            str(genre).strip()
+            for genre in genres
+            if str(genre).strip()
+        )
+    metadata = item.get("metadata")
+    if isinstance(metadata, dict):
+        metadata_genres = metadata.get("genres")
+        if isinstance(metadata_genres, list) and metadata_genres:
+            return ", ".join(
+                str(genre).strip()
+                for genre in metadata_genres
+                if str(genre).strip()
+            )
+        genre_entities = metadata.get("genre_entities")
+        if isinstance(genre_entities, list) and genre_entities:
+            names = [
+                str(genre.get("name") or "").strip()
+                for genre in genre_entities
+                if isinstance(genre, dict)
+            ]
+            if names:
+                return ", ".join(name for name in names if name)
+    return ""
+
+
 def _library_duration(item: dict) -> tuple[int, int] | None:
     def find(
         value: object,
@@ -374,6 +403,9 @@ def build_library_card(
                 f" • {escape(tr_user(user_id, 'library_page_count'))}: "
                 f"{page_count}"
             )
+    genres = _library_genres(item)
+    if genres:
+        details += f" • {escape(tr_user(user_id, 'library_genre'))}: {escape(genres)}"
     if isinstance(year, int):
         details += f" • {escape(str(year))}"
     description = _library_description(item)
@@ -470,6 +502,9 @@ def build_library_page(
                     f" • {escape(tr_user(user_id, 'library_page_count'))}: "
                     f"{page_count}"
                 )
+        genres = _library_genres(item)
+        if genres:
+            details += f" • {escape(tr_user(user_id, 'library_genre'))}: {escape(genres)}"
         item_lines = [f"<b>{number}. {escape(name)}</b>"] if name else [f"<b>{number}.</b>"]
         item_details = details + escape(year_text)
         if author:

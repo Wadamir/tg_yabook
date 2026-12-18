@@ -77,6 +77,7 @@ TEXTS = {
     "library_cover": "Обложка",
     "library_narrator": "Читает",
     "library_page_count": "Кол-во страниц",
+    "library_genre": "Жанр",
     "library_hours": "ч.",
     "library_minutes": "мин.",
     "library_card_not_found": "Карточка книги больше недоступна.",

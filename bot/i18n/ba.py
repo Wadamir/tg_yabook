@@ -77,6 +77,7 @@ TEXTS = {
     "library_cover": "Тышлыҡ",
     "library_narrator": "Уҡыусы",
     "library_page_count": "Биттар һаны",
+    "library_genre": "Жанр",
     "library_hours": "сәғ.",
     "library_minutes": "мин.",
     "library_card_not_found": "Китап карточкаһы бөтөнөҫтән юҡ.",
