@@ -33,6 +33,7 @@ def test_next_available_at_uses_active_job_started_and_available_times():
             available_at = database.get_next_available_at(42, 3600, 3600)
 
         assert available_at == 4100
+        database.close()
 
 
 def test_library_description_truncation_escapes_complete_source():

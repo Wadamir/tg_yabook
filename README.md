@@ -17,6 +17,7 @@ In particular:
 - The Library button loads downloaded items from `GET /library?limit=5&offset=0`, with five-item pagination and numbered book cards.
 - `DAILY_DOWNLOAD_LIMIT` and the `DOWNLOAD_INTERVAL_MIN_SECONDS`–`DOWNLOAD_INTERVAL_MAX_SECONDS` interval are enforced by the bot.
 - The downloader task ID is stored in SQLite so the bot can resume watching after its own restart.
+- Optional approved-group catalogue search: `/request_group`, `/approve_group`, `/revoke_group`, `/pending_groups`, and `/book`. It only retrieves public metadata, not audio files. See [group mode guide with the manual acceptance checklist (Russian)](README_GROUPS_RU.md#ручная-приёмка-на-тестовом-сервере).
 
 The bot integrates with the separate [Wadamir/YaBooks_downloader](https://github.com/Wadamir/YaBooks_downloader) service. The downloader runs and is managed independently from the bot.
 
@@ -68,6 +69,7 @@ The downloader heartbeat events keep long-running merge and probe operations vis
 - A Linux server with Docker Engine
 - The downloader HTTP API running in Docker
 - A shared Docker network named `yabooks-net`, joined by the downloader and bot
+
 ## Configuration
 
 Create `.env` in the project root:
@@ -87,23 +89,24 @@ The fields are loaded in `bot/config/settings.py`. Other settings below can be o
 
 Compose mounts `./storage` into the bot container for its SQLite database. If you override `DB_PATH` outside `/app/storage`, update the Compose volume so database state persists across container recreation.
 
-| Variable | Required | Purpose |
-|---|---:|---|
-| `BOT_TOKEN` | Yes | Telegram bot token |
-| `YABOOK_API_URL` | No; defaults to `http://yabooks:8000` | Downloader API URL on the shared Docker network |
-| `DOWNLOAD_TIMEOUT` | No; defaults to `3600` | Maximum download time in seconds |
-| `MIN_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `20` | Lower bound for the random chance of adding a stored URL parameter to a new request |
-| `MAX_DOWNLOAD_PARAMETER_PERCENT` | No; defaults to `40` | Upper bound for the random chance of adding a stored URL parameter to a new request |
-| `DOWNLOAD_PARAMETER_KEYS` | No; defaults to `utm_place,utm_source,utm_medium,utm_campaign` | Comma-separated URL parameter names considered for download requests |
-| `ALLOWED_USER_IDS` | No; defaults to empty | Comma-separated Telegram user IDs allowed to use the bot |
-| `DAILY_DOWNLOAD_LIMIT` | No; defaults to `3` | Maximum queued, processing, and completed jobs per user in a rolling 24-hour window; failed and unavailable links do not count |
-| `DOWNLOAD_INTERVAL_MIN_SECONDS` | No; defaults to `3600` | Minimum random interval between user downloads |
-| `DOWNLOAD_INTERVAL_MAX_SECONDS` | No; defaults to `7200` | Maximum random interval between user downloads |
-| `DB_PATH` | No; defaults to `storage/db/bot.sqlite3` | SQLite queue and job database |
-| `BOT_ADMIN_ID` | No | Administrator Telegram ID; grants admin features and access even if absent from `ALLOWED_USER_IDS` |
-| `APP_ENV` | No; defaults to `dev` | Application environment: `dev`, `test`, or `prod` |
-| `APP_DEBUG` | No; defaults to `false` | Enables debug logging |
-| `WORKER_MAX_ATTEMPTS` | No; defaults to `3` | Maximum recovery attempts for a job left processing after a bot failure or restart |
+| Variable                         |                                                       Required | Purpose                                                                                                                        |
+| -------------------------------- | -------------------------------------------------------------: | ------------------------------------------------------------------------------------------------------------------------------ |
+| `BOT_TOKEN`                      |                                                            Yes | Telegram bot token                                                                                                             |
+| `YABOOK_API_URL`                 |                          No; defaults to `http://yabooks:8000` | Downloader API URL on the shared Docker network                                                                                |
+| `DOWNLOAD_TIMEOUT`               |                                         No; defaults to `3600` | Maximum download time in seconds                                                                                               |
+| `MIN_DOWNLOAD_PARAMETER_PERCENT` |                                           No; defaults to `20` | Lower bound for the random chance of adding a stored URL parameter to a new request                                            |
+| `MAX_DOWNLOAD_PARAMETER_PERCENT` |                                           No; defaults to `40` | Upper bound for the random chance of adding a stored URL parameter to a new request                                            |
+| `DOWNLOAD_PARAMETER_KEYS`        | No; defaults to `utm_place,utm_source,utm_medium,utm_campaign` | Comma-separated URL parameter names considered for download requests                                                           |
+| `ALLOWED_USER_IDS`               |                                          No; defaults to empty | Comma-separated Telegram user IDs allowed to use the bot                                                                       |
+| `DAILY_DOWNLOAD_LIMIT`           |                                            No; defaults to `3` | Maximum queued, processing, and completed jobs per user in a rolling 24-hour window; failed and unavailable links do not count |
+| `DOWNLOAD_INTERVAL_MIN_SECONDS`  |                                         No; defaults to `3600` | Minimum random interval between user downloads                                                                                 |
+| `DOWNLOAD_INTERVAL_MAX_SECONDS`  |                                         No; defaults to `7200` | Maximum random interval between user downloads                                                                                 |
+| `DB_PATH`                        |                       No; defaults to `storage/db/bot.sqlite3` | SQLite queue and job database                                                                                                  |
+| `BOT_ADMIN_ID`                   |                                                             No | Administrator Telegram ID; grants admin features and access even if absent from `ALLOWED_USER_IDS`                             |
+| `ENABLE_APPROVED_GROUPS`         |                                        No; defaults to `false` | Enables approved-group public catalogue search; see [group mode guide](README_GROUPS_RU.md)                                    |
+| `APP_ENV`                        |                                          No; defaults to `dev` | Application environment: `dev`, `test`, or `prod`                                                                              |
+| `APP_DEBUG`                      |                                        No; defaults to `false` | Enables debug logging                                                                                                          |
+| `WORKER_MAX_ATTEMPTS`            |                                            No; defaults to `3` | Maximum recovery attempts for a job left processing after a bot failure or restart                                             |
 
 The administrator menu includes separate actions for clearing the waiting queue and resetting download limits. Resetting limits applies to all users, starts a new rolling 24-hour accounting period, and does not delete queue or download history.
 

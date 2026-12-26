@@ -19,6 +19,7 @@ from bot.db.db import Database
 from bot.handlers.callbacks import configure_callbacks
 from bot.handlers.commands import configure_commands
 from bot.handlers.messages import configure_database
+from bot.handlers.groups import configure_groups
 from bot.i18n.helpers import configure_i18n
 from bot.utils.access import configure_access
 from bot.setup import setup_bot
@@ -70,6 +71,7 @@ async def main() -> None:
     api_session = aiohttp.ClientSession(timeout=api_timeout)
     yabooks_client = YabooksApiClient(api_session)
     configure_database(database, yabooks_client)
+    configure_groups(database)
     configure_i18n(database)
     configure_commands(database)
     configure_callbacks(database, yabooks_client)

@@ -175,6 +175,32 @@ class Database:
                 )
         self.connection.commit()
 
+    def execute_write(self, sql: str, parameters: tuple = ()) -> int:
+        """Single write under the database lock, committed atomically.
+
+        Existing Database methods write + commit in two steps on the shared
+        connection; relying on `with self.connection` here could commit their
+        half-finished sequence, so the transaction is committed explicitly.
+        """
+        with self._lock:
+            try:
+                rowcount = self.connection.execute(sql, parameters).rowcount
+                self.connection.commit()
+            except BaseException:
+                self.connection.rollback()
+                raise
+            return rowcount
+
+    def fetch_one(self, sql: str, parameters: tuple = ()) -> sqlite3.Row | None:
+        """Fetch one row under the database lock."""
+        with self._lock:
+            return self.connection.execute(sql, parameters).fetchone()
+
+    def fetch_all(self, sql: str, parameters: tuple = ()) -> list[sqlite3.Row]:
+        """Fetch all rows of a bounded query under the database lock."""
+        with self._lock:
+            return self.connection.execute(sql, parameters).fetchall()
+
     def set_progress_message_id(self, job_id: int, message_id: int) -> None:
         self.connection.execute(
             """

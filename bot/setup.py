@@ -16,11 +16,13 @@ from aiogram import Bot, Dispatcher
 
 from bot.config.settings import settings
 from bot.handlers import callbacks_router, commands_router, messages_router
+from bot.handlers.groups import router as groups_router
 
 
 def setup_bot() -> tuple[Bot, Dispatcher]:
     bot = Bot(token=settings.bot_token)
     dispatcher = Dispatcher()
+    dispatcher.include_router(groups_router)
     dispatcher.include_router(commands_router)
     dispatcher.include_router(callbacks_router)
     dispatcher.include_router(messages_router)

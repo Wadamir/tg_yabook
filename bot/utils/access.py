@@ -8,10 +8,10 @@ def configure_access(db) -> None:
     database = db
 
 
-def parse_user_ids(value: str) -> set[int]:
+def parse_user_ids(value: str | None) -> set[int]:
     return {
         int(item.strip())
-        for item in value.replace(",", " ").split()
+        for item in (value or "").replace(",", " ").split()
         if item.strip().isdigit()
     }
 

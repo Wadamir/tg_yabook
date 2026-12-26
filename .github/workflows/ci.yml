@@ -1,21 +1,22 @@
 name: CI
 
 on:
-  push:
-  pull_request:
+    push:
+    pull_request:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check bot/db/db.py bot/handlers/callbacks.py bot/utils/library.py tests
-      - run: pytest
-        env:
-          BOT_TOKEN: test-token
+    test:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: "3.11"
+                  cache: pip
+            - run: python -m pip install --upgrade pip
+            - run: pip install -r requirements-dev.txt
+            - run: ruff check bot/db/db.py bot/handlers/callbacks.py bot/utils/library.py bot/db/group_access.py bot/handlers/groups.py bot/services/public_catalog.py bot/setup.py bot/utils/access.py tests
+            - run: pytest
+              env:
+                  # Placeholder only: correct bot-token shape, not a real bot. tests/conftest.py sets the same value.
+                  BOT_TOKEN: 123456789:AAaaBBbbCCccDDddEEeeFFffGGggHHhhIIi

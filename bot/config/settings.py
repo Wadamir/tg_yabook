@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     max_download_parameter_percent: int = 40
     download_parameter_keys: str = "utm_place,utm_source,utm_medium,utm_campaign"
     worker_max_attempts: int = 3
+    enable_approved_groups: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env", 
