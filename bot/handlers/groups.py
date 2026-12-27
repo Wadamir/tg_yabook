@@ -40,8 +40,15 @@ GROUPS = {ChatType.GROUP, ChatType.SUPERGROUP}
 
 
 def configure_groups(db: Database) -> None:
+    """Attach the approval store; create the table only in the enabled mode.
+
+    The store is attached even when the feature is off, so membership events
+    still revoke an existing approval: otherwise switching
+    ENABLE_APPROVED_GROUPS off and on again resurrected a group that had
+    already removed the bot.
+    """
     global gate
-    gate = GroupAccess(db) if settings.enable_approved_groups else None
+    gate = GroupAccess(db, create=settings.enable_approved_groups)
 
 
 def human(message: Message) -> bool:
@@ -49,7 +56,7 @@ def human(message: Message) -> bool:
 
 
 def enabled() -> bool:
-    return settings.enable_approved_groups and gate is not None
+    return settings.enable_approved_groups and gate is not None and gate.available
 
 
 async def group_admin(message: Message) -> bool:
@@ -177,12 +184,21 @@ async def revoke_group(message: Message, command: CommandObject) -> None:
 
 @router.my_chat_member(F.chat.type.in_(GROUPS))
 async def on_bot_membership(event: ChatMemberUpdated) -> None:
-    # Rejoining a group or migrating to a new chat ID requires approval again.
-    if enabled() and event.new_chat_member.status in {
-        ChatMemberStatus.LEFT,
-        ChatMemberStatus.KICKED,
-        ChatMemberStatus.RESTRICTED,
-    }:
+    # A lost LEFT/KICKED event must not be inherited: the next add is treated as
+    # a fresh membership and the group has to be approved again.
+    left = {ChatMemberStatus.LEFT, ChatMemberStatus.KICKED}
+    away = left | {ChatMemberStatus.RESTRICTED}
+    new = event.new_chat_member.status
+    old = getattr(getattr(event, "old_chat_member", None), "status", None)
+    if gate is None:
+        return
+    # Revocation runs even while the feature is disabled: it only touches an
+    # existing row and never creates the table. A membership transition back
+    # from LEFT/KICKED/RESTRICTED also revokes, so a lost removal event cannot
+    # keep a stale approval alive after the bot was re-added.
+    if new in away or (
+        new in {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR} and old in away
+    ):
         gate.revoke(event.chat.id)
 
 

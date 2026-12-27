@@ -86,6 +86,15 @@ def cover_url(raw: object) -> str:
     return ""
 
 
+def jsonld_kinds(value: object) -> set[str]:
+    """schema.org @type may be a string or a list, including several types."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return set()
+    return {clean(v, 40) for v in value if isinstance(v, str)} & {"Book", "Audiobook"}
+
+
 @dataclass(frozen=True)
 class Card:
     title: str
@@ -308,8 +317,8 @@ def parse_detail(html: str, url: str) -> Card | None:
     p.feed(html)
     p.close()
     for d in p.documents:
-        kind = d.get("@type")
-        if kind not in {"Book", "Audiobook"}:
+        # Unknown and multi-valued @type entries are skipped, not fatal.
+        if not jsonld_kinds(d.get("@type")):
             continue
         actual = official_card(str(d.get("url") or ""))
         if not actual or actual != official_card(url):
@@ -317,7 +326,9 @@ def parse_detail(html: str, url: str) -> Card | None:
         title = clean(d.get("name"))
         if not title:
             continue
-        narrator = names(d.get("readBy"))
+        # A visible "Чтец:" field is publisher-confirmed metadata, so it is a
+        # safe fallback when JSON-LD has no readBy; virtual narration still wins.
+        narrator = names(d.get("readBy")) or p.fields.get("чтец", "")
         genres = d.get("genre", [])
         if isinstance(genres, str):
             genres = [genres]

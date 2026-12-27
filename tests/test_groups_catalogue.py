@@ -683,3 +683,143 @@ def test_fetch_public_semaphore_is_bound_to_current_loop():
     asyncio.run(run("second"))
     assert public_catalog._sem is not None
     assert public_catalog._sem[0] is not first[0]
+
+
+def test_membership_revokes_existing_approval_while_mode_is_disabled(tmp_path):
+    """Approve -> disable -> LEFT -> enable must not resurrect the approval."""
+    from aiogram.enums import ChatMemberStatus
+
+    db = Database(str(tmp_path / "db"))
+    gate = GroupAccess(db)
+    gate.request(-10042, 7)
+    gate.approve(-10042, 1)
+    # Mode off: the table already exists, so revocation must still be applied.
+    with (
+        patch.object(groups, "settings", SimpleNamespace(enable_approved_groups=False)),
+        patch.object(groups, "gate", gate),
+    ):
+        groups.configure_groups(db)
+        assert not groups.enabled()
+        assert groups.gate.available
+        asyncio.run(
+            groups.on_bot_membership(
+                SimpleNamespace(
+                    chat=SimpleNamespace(id=-10042),
+                    old_chat_member=SimpleNamespace(status=ChatMemberStatus.MEMBER),
+                    new_chat_member=SimpleNamespace(status=ChatMemberStatus.LEFT),
+                )
+            )
+        )
+        assert gate.status(-10042) == "revoked"
+    with (
+        patch.object(groups, "settings", SimpleNamespace(enable_approved_groups=True)),
+        patch.object(groups, "gate", gate),
+    ):
+        groups.configure_groups(db)
+        assert groups.enabled()
+    assert gate.status(-10042) == "revoked"
+    assert not gate.approve(-10042, 1)
+    assert gate.request(-10042, 7)
+    db.close()
+
+
+def test_disabled_mode_ignores_events_without_table(tmp_path):
+    """No approval table on a first run: events must not create it or crash."""
+    from aiogram.enums import ChatMemberStatus
+
+    db = Database(str(tmp_path / "db"))
+    with patch.object(groups, "settings", SimpleNamespace(enable_approved_groups=False)):
+        groups.configure_groups(db)
+        assert not groups.enabled()
+        assert not groups.gate.available
+        asyncio.run(
+            groups.on_bot_membership(
+                SimpleNamespace(
+                    chat=SimpleNamespace(id=-10042),
+                    old_chat_member=SimpleNamespace(status=ChatMemberStatus.MEMBER),
+                    new_chat_member=SimpleNamespace(status=ChatMemberStatus.LEFT),
+                )
+            )
+        )
+    assert db.fetch_one("SELECT name FROM sqlite_master WHERE name='approved_groups'") is None
+    db.close()
+
+
+def test_lost_left_event_requires_new_approval_on_next_add(tmp_path):
+    """A missed LEFT/KICKED event must not keep the approval after re-adding."""
+    from aiogram.enums import ChatMemberStatus
+
+    db = Database(str(tmp_path / "db"))
+    gate = GroupAccess(db)
+    gate.request(-10042, 7)
+    gate.approve(-10042, 1)
+    with patch.object(groups, "gate", gate), patch.object(groups, "enabled", return_value=True):
+        # Missed removal: Telegram reports the add with an unknown previous state.
+        asyncio.run(
+            groups.on_bot_membership(
+                SimpleNamespace(
+                    chat=SimpleNamespace(id=-10042),
+                    old_chat_member=SimpleNamespace(status=ChatMemberStatus.LEFT),
+                    new_chat_member=SimpleNamespace(status=ChatMemberStatus.MEMBER),
+                )
+            )
+        )
+        assert gate.status(-10042) == "revoked"
+        # A plain status change inside the group is not a re-add.
+        gate.request(-10042, 7)
+        gate.approve(-10042, 1)
+        asyncio.run(
+            groups.on_bot_membership(
+                SimpleNamespace(
+                    chat=SimpleNamespace(id=-10042),
+                    old_chat_member=SimpleNamespace(status=ChatMemberStatus.MEMBER),
+                    new_chat_member=SimpleNamespace(status=ChatMemberStatus.ADMINISTRATOR),
+                )
+            )
+        )
+        assert gate.status(-10042) == "approved"
+    db.close()
+
+
+def test_jsonld_type_list_and_unknown_types_do_not_crash():
+    import json
+
+    def doc(value):
+        return (
+            '<script type="application/ld+json">'
+            + json.dumps(
+                {
+                    "@type": value,
+                    "url": BASE + "/audiobooks/test",
+                    "name": "Тест",
+                    "readBy": [{"name": "Чтец"}],
+                }
+            )
+            + "</script>"
+        )
+
+    for value in (["Book", "Audiobook"], ["Audiobook"], "Audiobook"):
+        card = parse_detail(doc(value), BASE + "/audiobooks/test")
+        assert card is not None and card.narrator == "Чтец"
+    assert parse_detail(doc(["WebPage", 42, None]), BASE + "/audiobooks/test") is None
+    assert parse_detail(doc(123), BASE + "/audiobooks/test") is None
+    assert parse_detail(doc([]), BASE + "/audiobooks/test") is None
+
+
+def test_visible_narrator_is_used_when_jsonld_has_no_read_by():
+    html = """<script type="application/ld+json">
+    {"@type":"Audiobook","url":"https://books.yandex.ru/audiobooks/test","name":"Тест"}
+    </script>
+    <div data-test-id="CONTENT_INFO_ITEM"><span>Чтец:</span><span>Алексей Багдасаров</span></div>"""
+    card = parse_detail(html, BASE + "/audiobooks/test")
+    assert card.narrator == "Алексей Багдасаров" and card.kind == "audio"
+    assert "Чтец: Алексей Багдасаров" in groups.format_card(card, full=True)
+    # Virtual narration still wins over the visible field.
+    virtual = html.replace(
+        "<span>Алексей Багдасаров</span>",
+        "<span>Виртуальный</span><span>рассказчик</span>",
+    )
+    assert parse_detail(virtual, BASE + "/audiobooks/test").kind == "virtual"
+    # JSON-LD readBy keeps priority over the visible field.
+    preferred = html.replace('"name":"Тест"', '"name":"Тест","readBy":[{"name":"Иван Иванов"}]')
+    assert parse_detail(preferred, BASE + "/audiobooks/test").narrator == "Иван Иванов"
