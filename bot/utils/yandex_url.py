@@ -21,6 +21,24 @@ def extract_yandex_slug(url: str) -> str | None:
     return None
 
 
+def content_type_from_source_kind(source_kind: str) -> str | None:
+    """Map a YaBooks URL source kind to a downloader library content_type."""
+    value = str(source_kind or "").strip().lower()
+    if value in {"audiobooks", "audio"}:
+        return "audiobook"
+    if value == "books":
+        return "book"
+    if value == "comicbooks":
+        return "comicbook"
+    return None
+
+
+def content_type_for_url(url: str) -> str | None:
+    """Derive the library content_type for a YaBooks URL."""
+    _, source_kind = build_download_url_candidate(url)
+    return content_type_from_source_kind(source_kind)
+
+
 def build_download_url_candidate(url: str) -> tuple[str, str]:
     parts = urlsplit(canonicalize_yandex_url(url))
     path = parts.path.rstrip("/")

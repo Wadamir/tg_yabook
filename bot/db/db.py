@@ -98,6 +98,18 @@ class Database:
                 updated_at REAL NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS library_index (
+                slug TEXT NOT NULL,
+                content_type TEXT NOT NULL,
+                object_id TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'download',
+                updated_at REAL NOT NULL,
+                PRIMARY KEY (slug, content_type)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_library_index_object
+            ON library_index(object_id);
+
             CREATE TABLE IF NOT EXISTS download_job_subscribers (
                 job_id INTEGER NOT NULL,
                 user_id INTEGER NOT NULL,
@@ -770,6 +782,92 @@ class Database:
                 ),
             )
         self.connection.commit()
+
+    def upsert_library_index(
+        self,
+        slug: str,
+        content_type: str,
+        object_id: str,
+        *,
+        source: str = "download",
+    ) -> None:
+        """Remember the downloader library object_id for a book slug."""
+        slug = str(slug or "").strip()
+        content_type = str(content_type or "").strip()
+        object_id = str(object_id or "").strip()
+        if not slug or not content_type or not object_id:
+            return
+        with self._lock:
+            self.connection.execute(
+                """
+                INSERT INTO library_index (
+                    slug, content_type, object_id, source, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(slug, content_type) DO UPDATE SET
+                    object_id = excluded.object_id,
+                    source = excluded.source,
+                    updated_at = excluded.updated_at
+                """,
+                (slug, content_type, object_id, source, time.time()),
+            )
+            self.connection.commit()
+
+    def get_library_object_id(
+        self,
+        slug: str,
+        content_type: str | None = None,
+    ) -> str | None:
+        """Return the library object_id linked to a slug (optionally per type)."""
+        slug = str(slug or "").strip()
+        if not slug:
+            return None
+        if content_type:
+            row = self.fetch_one(
+                """
+                SELECT object_id FROM library_index
+                WHERE slug = ? AND content_type = ?
+                """,
+                (slug, str(content_type)),
+            )
+        else:
+            row = self.fetch_one(
+                "SELECT object_id FROM library_index WHERE slug = ? LIMIT 1",
+                (slug,),
+            )
+        if row is None or not row["object_id"]:
+            return None
+        value = str(row["object_id"]).strip()
+        return value or None
+
+    def drop_library_index_entry(
+        self,
+        *,
+        slug: str | None = None,
+        content_type: str | None = None,
+        object_id: str | None = None,
+    ) -> int:
+        """Forget index entries by slug pair or by object_id."""
+        if object_id:
+            return self.execute_write(
+                "DELETE FROM library_index WHERE object_id = ?",
+                (str(object_id).strip(),),
+            )
+        slug = str(slug or "").strip()
+        if not slug:
+            return 0
+        if content_type:
+            return self.execute_write(
+                """
+                DELETE FROM library_index
+                WHERE slug = ? AND content_type = ?
+                """,
+                (slug, str(content_type)),
+            )
+        return self.execute_write(
+            "DELETE FROM library_index WHERE slug = ?",
+            (slug,),
+        )
 
     def mark_failed(self, job_id: int, error: str) -> None:
         self.connection.execute(

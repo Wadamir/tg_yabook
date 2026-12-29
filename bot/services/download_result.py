@@ -18,3 +18,4 @@ class DownloadResult:
     metadata: dict | None = None
     download_url: str | None = None
     download_url_expires_in: int | None = None
+    object_id: str | None = None

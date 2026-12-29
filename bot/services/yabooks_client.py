@@ -198,8 +198,8 @@ class YabooksApiClient:
         expires_in = completed.get("url_expires_in")
         if not isinstance(expires_in, int):
             expires_in = None
+        object_id = str(completed.get("object_id") or "").strip() or None
         if not download_url:
-            object_id = str(completed.get("object_id") or "").strip()
             if not object_id:
                 raise YabooksApiError(
                     "Completed task returned neither a download URL nor object_id.",
@@ -232,6 +232,7 @@ class YabooksApiClient:
             metadata=metadata,
             download_url=download_url,
             download_url_expires_in=expires_in,
+            object_id=object_id,
         )
 
     @staticmethod

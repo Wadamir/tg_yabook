@@ -10,6 +10,7 @@ from bot.db.db import Database
 from bot.i18n.helpers import tr_user
 from bot.services.download_result import DownloadResult
 from bot.services.yabooks_client import YabooksApiClient, YabooksApiError
+from bot.utils.yandex_url import content_type_for_url
 
 
 def _format_bytes(value: object) -> str:
@@ -488,6 +489,18 @@ async def _download_worker_loop(
                 reviews=download_result.reviews,
                 metadata=download_result.metadata,
             )
+            library_object_id = str(download_result.object_id or "").strip()
+            job_slug = str(job["slug"] or "").strip()
+            if library_object_id and job_slug:
+                library_content_type = content_type_for_url(
+                    str(job["parameter_url"] or job["url"])
+                )
+                if library_content_type is not None:
+                    database.upsert_library_index(
+                        job_slug,
+                        library_content_type,
+                        library_object_id,
+                    )
             title = str(download_result.title or "").strip()
             author = str(download_result.author or "").strip()
             if author and title:

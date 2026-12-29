@@ -83,6 +83,7 @@ TEXTS = {
     "library_card_not_found": "The book card is no longer available.",
     "library_link": "🔗 Download",
     "library_link_error": "❌ Could not get a download link.",
+    "library_hit_link_ready": "📚 This book is already in the library — here is the link: {url}",
     "library_type_audiobook": "Audiobook",
     "library_type_book": "Book",
     "library_type_comicbook": "Comic",

@@ -217,6 +217,8 @@ async def library_delete(callback: CallbackQuery) -> None:
         )
         return
 
+    if database is not None:
+        database.drop_library_index_entry(object_id=object_id)
     await callback.answer(tr_user(user_id, "library_deleted"))
     try:
         payload = await yabooks_client.get_library(limit=5, offset=offset)

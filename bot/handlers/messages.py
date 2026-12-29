@@ -1,6 +1,7 @@
 import re
 import time
 import random
+from html import escape
 from urllib.parse import urlparse
 
 from aiogram import F, Router
@@ -26,6 +27,7 @@ from bot.utils.yandex_url import (
     build_download_url_candidate,
     build_books_url_candidate,
     extract_yandex_slug,
+    content_type_for_url,
 )
 from bot.utils.formatting import format_duration
 from bot.utils.access import is_allowed_user, parse_user_ids
@@ -62,6 +64,43 @@ def send_queue_full_message(database: Database, user_id: int) -> str:
         "queue_full",
         reset_in=reset_text,
     )
+
+
+async def resolve_library_hit(
+    *,
+    database: Database,
+    client: YabooksApiClient | None,
+    user_id: int,
+    url: str,
+) -> tuple[str, str] | None:
+    """Return (object_id, download_url) when the book is already in the library."""
+    if client is None:
+        return None
+    canonical_url = canonicalize_yandex_url(url)
+    slug = extract_yandex_slug(canonical_url)
+    if not slug:
+        return None
+    content_type = content_type_for_url(canonical_url)
+    object_id = database.get_library_object_id(slug, content_type)
+    if not object_id:
+        return None
+    try:
+        payload = await client.get_download_link(object_id)
+    except YabooksApiError as exc:
+        logger.warning(
+            "[library-hit] link failed user_id={} slug={} object_id={} error={}",
+            user_id,
+            slug,
+            object_id,
+            exc,
+        )
+        if "HTTP 404" in str(exc):
+            database.drop_library_index_entry(object_id=object_id)
+        return None
+    download_url = str(payload.get("download_url") or "").strip()
+    if not download_url:
+        return None
+    return object_id, download_url
 
 
 def extract_yandex_books_url(text: str) -> str | None:
@@ -412,6 +451,31 @@ async def handle_text(message: Message) -> None:
 
     if database is None:
         await message.answer(tr_user(user_id, "failed_download"))
+        return
+
+    library_hit = await resolve_library_hit(
+        database=database,
+        client=yabooks_client,
+        user_id=user_id,
+        url=url,
+    )
+    if library_hit is not None:
+        object_id, download_url = library_hit
+        logger.info(
+            "[library-hit] user_id={} url={} object_id={}",
+            user_id,
+            url,
+            object_id,
+        )
+        await message.answer(
+            tr_user(
+                user_id,
+                "library_hit_link_ready",
+                url=escape(download_url),
+            ),
+            parse_mode="HTML",
+            disable_web_page_preview=True,
+        )
         return
 
     recent_jobs = database.count_recent_jobs(user_id, 86400)

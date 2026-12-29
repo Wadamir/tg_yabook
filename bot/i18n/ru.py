@@ -83,6 +83,7 @@ TEXTS = {
     "library_card_not_found": "Карточка книги больше недоступна.",
     "library_link": "🔗 Скачать",
     "library_link_error": "❌ Не удалось получить ссылку для скачивания.",
+    "library_hit_link_ready": "📚 Книга уже есть в библиотеке — ссылка готова: {url}",
     "library_type_audiobook": "Аудиокнига",
     "library_type_book": "Книга",
     "library_type_comicbook": "Комикс",

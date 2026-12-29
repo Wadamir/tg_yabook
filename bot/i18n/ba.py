@@ -83,6 +83,7 @@ TEXTS = {
     "library_card_not_found": "Китап карточкаһы бөтөнөҫтән юҡ.",
     "library_link": "🔗 Күсереп алырға",
     "library_link_error": "❌ Күсереп алыу һылтанмаһын алыу мөмкин булманы.",
+    "library_hit_link_ready": "📚 Китап китапханала инде бар — һылтанма әҙер: {url}",
     "library_type_audiobook": "Аудиокитап",
     "library_type_book": "Китап",
     "library_type_comicbook": "Комикс",
